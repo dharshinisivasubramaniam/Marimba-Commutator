@@ -10,6 +10,8 @@ import { LEVELS, createLevelRuntime } from './levels.js';
 import { evaluateTargetIndicators } from './network.js';
 import {
   attemptNodeSwitch,
+  findJunctionInDirection,
+  spawnInteractionEffect,
   stepMenuPhysics,
   stepPlayingPhysics,
 } from './physics.js';
@@ -225,7 +227,87 @@ export class GameEngine {
     for (const action of actions) {
       if (action.type === 'TAP') {
         this._handleTapAction(action.point);
+      } else if (action.type === 'DRAG_SWITCH') {
+        this._handleDragSwitchAction(action.from, action.to);
+      } else if (action.type === 'CYCLE_NODE') {
+        this._handleCycleNodeAction(action.step);
+      } else if (action.type === 'SELECT_NODE_INDEX') {
+        this._handleSelectNodeByIndex(action.index);
+      } else if (action.type === 'MOVE_DIR') {
+        this._handleMoveDirectionAction(action.dx, action.dy);
       }
+    }
+  }
+
+  _handleCycleNodeAction(step = 1) {
+    if (!this.level || this.level.nodes.length === 0) return;
+    this.audio.unlock();
+    const nodes = this.level.nodes;
+    const currentIdx = nodes.findIndex((n) => n.id === this.level.selectedNodeId);
+    const nextIdx =
+      currentIdx === -1
+        ? 0
+        : (currentIdx + step + nodes.length) % nodes.length;
+    const target = nodes[nextIdx];
+    this.level.selectedNodeId = target.id;
+    spawnInteractionEffect(this.level, { x: target.x, y: target.y, kind: 'select' });
+    this.audio.playMalletHit(293.66);
+    this._refreshIndicators();
+  }
+
+  _handleSelectNodeByIndex(index) {
+    if (!this.level || index < 0 || index >= this.level.nodes.length) return;
+    this.audio.unlock();
+    const target = this.level.nodes[index];
+    this.level.selectedNodeId = target.id;
+    spawnInteractionEffect(this.level, { x: target.x, y: target.y, kind: 'select' });
+    this.audio.playMalletHit(293.66);
+    this._refreshIndicators();
+  }
+
+  _handleMoveDirectionAction(dx, dy) {
+    if (!this.level || this.level.nodes.length === 0) return;
+    this.audio.unlock();
+    let selectedNode = this.level.nodes.find((n) => n.id === this.level.selectedNodeId) || null;
+    if (!selectedNode) {
+      selectedNode = this.level.nodes[0];
+      this.level.selectedNodeId = selectedNode.id;
+    }
+
+    const targetJ = findJunctionInDirection(this.level, selectedNode.junctionId, dx, dy);
+    if (!targetJ) {
+      selectedNode.rejectTimer = 0.28;
+      spawnInteractionEffect(this.level, { x: selectedNode.x, y: selectedNode.y, kind: 'fail' });
+      this.audio.playDampenedThud();
+      this.onToast?.('No rail junction in that direction.', true);
+      this._refreshIndicators();
+      return;
+    }
+
+    this._executeNodeSwitch(selectedNode, targetJ.id);
+  }
+
+  _handleDragSwitchAction(fromPoint, toPoint) {
+    const node =
+      findNodeAtPoint(this.level.nodes, fromPoint) ||
+      this.level.nodes.find((n) => n.id === this.level.selectedNodeId) ||
+      null;
+    if (!node) return;
+
+    this.level.selectedNodeId = node.id;
+    const directTarget = findJunctionAtPoint(this.level.junctions, toPoint);
+    if (directTarget && directTarget.id !== node.junctionId) {
+      this._executeNodeSwitch(node, directTarget.id);
+      return;
+    }
+
+    // Fallback to cardinal swipe direction if user dragged cleanly toward an adjacent rail
+    const vx = toPoint.x - fromPoint.x;
+    const vy = toPoint.y - fromPoint.y;
+    const dx = Math.abs(vx) >= Math.abs(vy) ? Math.sign(vx) : 0;
+    const dy = Math.abs(vy) > Math.abs(vx) ? Math.sign(vy) : 0;
+    if (dx !== 0 || dy !== 0) {
+      this._handleMoveDirectionAction(dx, dy);
     }
   }
 
@@ -240,6 +322,11 @@ export class GameEngine {
         this.level.selectedNodeId = null;
       } else {
         this.level.selectedNodeId = tappedNode.id;
+        spawnInteractionEffect(this.level, {
+          x: tappedNode.x,
+          y: tappedNode.y,
+          kind: 'select',
+        });
         const j = this.level.junctions.find((jn) => jn.id === tappedNode.junctionId);
         const mallet = j ? this.level.malletBars.find((b) => b.vRailId === j.vId) : null;
         this.audio.playMalletHit((mallet?.noteHz || 329.63) * 0.75);
@@ -291,11 +378,23 @@ export class GameEngine {
     const outcome = attemptNodeSwitch(this.stateManager, this.level, node, targetJunctionId);
 
     if (outcome.valid) {
+      spawnInteractionEffect(this.level, {
+        x: outcome.junction.x,
+        y: outcome.junction.y,
+        kind: 'success',
+      });
       this.audio.playMalletHit(outcome.noteHz);
       this._refreshIndicators();
       this._emitHudUpdate();
       return;
     }
+
+    const targetJ = this.level.junctions.find((j) => j.id === targetJunctionId);
+    spawnInteractionEffect(this.level, {
+      x: targetJ ? targetJ.x : node.x,
+      y: targetJ ? targetJ.y : node.y,
+      kind: 'fail',
+    });
 
     if (outcome.gameOver) {
       this._triggerGameOver(outcome.reason);

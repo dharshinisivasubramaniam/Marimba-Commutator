@@ -637,8 +637,8 @@ export function createLevelRuntime(levelId) {
     noteHz: vr.noteHz,
     x: vr.x,
     y: 618,
-    width: 92,
-    height: 44,
+    width: 96,
+    height: 50,
     strikeTimer: 0,
   }));
 
@@ -665,6 +665,7 @@ export function createLevelRuntime(levelId) {
     connections: blueprint.connections.map(([a, b]) => [a, b]),
     renderedConnections: [],
     targetIndicators: [],
+    effects: [],
     selectedNodeId: null,
     nodes: blueprint.nodes.map((n) => {
       const j = jMap.get(n.junctionId) || junctions[0];

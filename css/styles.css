@@ -283,6 +283,7 @@ button:focus-visible {
   height: 100%;
   z-index: var(--z-canvas);
   cursor: pointer;
+  touch-action: none;
 }
 
 .stage-toast {
@@ -987,9 +988,7 @@ button:focus-visible {
     padding: var(--space-2) var(--space-3);
   }
 
-  .control-bar__hints .sep:nth-of-type(2),
-  .control-bar__hints span:nth-of-type(3),
-  .control-bar__hints span:nth-of-type(5) {
+  .control-bar__hints .hint-desktop {
     display: none;
   }
 }

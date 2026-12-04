@@ -161,6 +161,15 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
   }
 
+  if (level.effects && level.effects.length > 0) {
+    for (let i = level.effects.length - 1; i >= 0; i -= 1) {
+      level.effects[i].remaining -= dt;
+      if (level.effects[i].remaining <= 0) {
+        level.effects.splice(i, 1);
+      }
+    }
+  }
+
   // 3. Sweep dampeners & evaluate network occupancy/connections
   stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
   const fault = evaluateRailOccupancy(level);
@@ -323,4 +332,53 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
     node,
     junction: targetJunction,
   };
+}
+
+/**
+ * Spawn a short-lived visual feedback ripple on the Canvas.
+ */
+export function spawnInteractionEffect(level, { x, y, kind = 'success' }) {
+  if (!level || !level.effects) return;
+  level.effects.push({
+    x,
+    y,
+    kind,
+    startRadius: kind === 'select' ? 14 : 18,
+    endRadius: kind === 'select' ? 36 : 48,
+    duration: kind === 'fail' ? 0.36 : 0.42,
+    remaining: kind === 'fail' ? 0.36 : 0.42,
+  });
+}
+
+/**
+ * Resolve the nearest junction along the cardinal direction (dx, dy) from a node's
+ * current junction, preferring directly connected rail neighbors.
+ */
+export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
+  const fromJ = level.junctions.find((j) => j.id === fromJunctionId);
+  if (!fromJ) return null;
+
+  let best = null;
+  let bestDistSq = Infinity;
+
+  for (const j of level.junctions) {
+    if (j.id === fromJunctionId) continue;
+    const vx = j.x - fromJ.x;
+    const vy = j.y - fromJ.y;
+
+    // Must lie along the requested cardinal axis
+    if (dx !== 0) {
+      if (Math.abs(vy) > 12 || vx * dx <= 12) continue;
+    } else if (dy !== 0) {
+      if (Math.abs(vx) > 12 || vy * dy <= 12) continue;
+    }
+
+    const dSq = vx * vx + vy * vy;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = j;
+    }
+  }
+
+  return best;
 }

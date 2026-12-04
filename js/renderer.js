@@ -51,10 +51,14 @@ export class Renderer {
     this.offsetY = (this.viewHeight - STAGE_METRICS.HEIGHT * this.scale) * 0.5;
   }
 
-  toStageCoords(clientX, clientY) {
+  toStageCoords(clientX, clientY, rect = null) {
+    const cssWidth = rect && rect.width > 0 ? rect.width : this.viewWidth;
+    const cssHeight = rect && rect.height > 0 ? rect.height : this.viewHeight;
+    const normX = (clientX / cssWidth) * this.viewWidth;
+    const normY = (clientY / cssHeight) * this.viewHeight;
     return {
-      x: (clientX - this.offsetX) / this.scale,
-      y: (clientY - this.offsetY) / this.scale,
+      x: (normX - this.offsetX) / this.scale,
+      y: (normY - this.offsetY) / this.scale,
     };
   }
 
@@ -83,6 +87,7 @@ export class Renderer {
       this._drawTargetIndicators(ctx, snapshot.level);
       this._drawChargeNodes(ctx, snapshot.level);
       this._drawMalletBars(ctx, snapshot.level);
+      this._drawInteractionEffects(ctx, snapshot.level);
     }
 
     ctx.restore();
@@ -606,6 +611,70 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(`MALLET ${bar.note}`, 0, 1);
 
+      // Animated mallet striker swinging down onto struck bar
+      if (bar.strikeTimer > 0) {
+        const progress = 1 - Math.min(1, bar.strikeTimer / 0.3);
+        const swingAngle = Math.sin(progress * Math.PI) * -0.42;
+        ctx.save();
+        ctx.translate(bar.width * 0.5 + 14, -22);
+        ctx.rotate(swingAngle);
+
+        // Rosewood shaft
+        ctx.strokeStyle = '#d7a44f';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(22, -16);
+        ctx.lineTo(-14, 14);
+        ctx.stroke();
+
+        // Felt mallet head
+        ctx.fillStyle = '#f5f0e6';
+        ctx.strokeStyle = '#d7a44f';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(-14, 14, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Draw expanding resonance ripples & feedback rings for successful/failed adjustments.
+   */
+  _drawInteractionEffects(ctx, level) {
+    const effects = level.effects || [];
+    for (const fx of effects) {
+      const t = 1 - Math.max(0, fx.remaining / fx.duration);
+      const alpha = Math.max(0, 1 - t);
+      const radius = fx.startRadius + (fx.endRadius - fx.startRadius) * t;
+
+      ctx.save();
+      ctx.strokeStyle =
+        fx.kind === 'success'
+          ? `rgba(82, 209, 138, ${alpha.toFixed(3)})`
+          : fx.kind === 'select'
+            ? `rgba(234, 179, 84, ${alpha.toFixed(3)})`
+            : `rgba(239, 100, 97, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = fx.kind === 'fail' ? 3 : 2.5;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (fx.kind === 'fail') {
+        ctx.strokeStyle = `rgba(239, 100, 97, ${(alpha * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fx.x - 8, fx.y - 8);
+        ctx.lineTo(fx.x + 8, fx.y + 8);
+        ctx.moveTo(fx.x + 8, fx.y - 8);
+        ctx.lineTo(fx.x - 8, fx.y + 8);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

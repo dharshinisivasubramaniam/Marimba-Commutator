@@ -1,8 +1,12 @@
 /**
- * Unified input handler for mouse, touch, and keyboard controls.
- * Buffers discrete stage/command actions for deterministic consumption
- * during the engine update() step, and guarantees clean listener teardown.
+ * Unified input handler for mouse clicks, touch taps/drags, and keyboard controls.
+ * Buffers discrete actions for deterministic consumption during engine.update(),
+ * prevents multi-touch / repeat / rapid-double-tap duplicates, and maps client
+ * coordinates accurately into logical 1200x720 Canvas stage space.
  */
+
+const ACTION_DEBOUNCE_MS = 85;
+const DRAG_THRESHOLD_STAGE = 26;
 
 export class InputHandler {
   constructor({ canvas, toStageCoords, onPauseToggle, onRestart, onMuteToggle }) {
@@ -16,6 +20,11 @@ export class InputHandler {
     this._hoverPoint = null;
     this._abortController = new AbortController();
 
+    this._activePointerId = null;
+    this._pointerDownPoint = null;
+    this._didDrag = false;
+    this._lastActionTime = 0;
+
     this._bind();
   }
 
@@ -24,6 +33,8 @@ export class InputHandler {
 
     this.canvas.addEventListener('pointerdown', (e) => this._handlePointerDown(e), { signal });
     this.canvas.addEventListener('pointermove', (e) => this._handlePointerMove(e), { signal });
+    this.canvas.addEventListener('pointerup', (e) => this._handlePointerUp(e), { signal });
+    this.canvas.addEventListener('pointercancel', (e) => this._handlePointerCancel(e), { signal });
     this.canvas.addEventListener('pointerleave', () => {
       this._hoverPoint = null;
     }, { signal });
@@ -34,19 +45,90 @@ export class InputHandler {
     const rect = this.canvas.getBoundingClientRect();
     const clientX = event.clientX - rect.left;
     const clientY = event.clientY - rect.top;
-    return this.toStageCoords(clientX, clientY);
+    return this.toStageCoords(clientX, clientY, rect);
+  }
+
+  _canEnqueueAction(nowMs) {
+    if (nowMs - this._lastActionTime < ACTION_DEBOUNCE_MS) {
+      return false;
+    }
+    this._lastActionTime = nowMs;
+    return true;
   }
 
   _handlePointerDown(event) {
+    if (!event.isPrimary) return;
     if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') {
       return;
     }
+    if (this._activePointerId !== null) return;
+
     const point = this._extractStagePoint(event);
-    this._actionQueue.push({ type: 'TAP', point });
+    this._activePointerId = event.pointerId;
+    this._pointerDownPoint = point;
+    this._didDrag = false;
+    this._hoverPoint = point;
+
+    try {
+      this.canvas.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore capture errors in synthetic/test environments
+    }
+
+    if (this._canEnqueueAction(performance.now())) {
+      this._actionQueue.push({ type: 'TAP', point });
+    }
   }
 
   _handlePointerMove(event) {
-    this._hoverPoint = this._extractStagePoint(event);
+    if (!event.isPrimary) return;
+    const point = this._extractStagePoint(event);
+    this._hoverPoint = point;
+
+    if (this._activePointerId === event.pointerId && this._pointerDownPoint) {
+      const dx = point.x - this._pointerDownPoint.x;
+      const dy = point.y - this._pointerDownPoint.y;
+      if (dx * dx + dy * dy >= DRAG_THRESHOLD_STAGE * DRAG_THRESHOLD_STAGE) {
+        this._didDrag = true;
+      }
+    }
+  }
+
+  _handlePointerUp(event) {
+    if (this._activePointerId !== event.pointerId) return;
+    const endPoint = this._extractStagePoint(event);
+    const startPoint = this._pointerDownPoint;
+    const wasDrag = this._didDrag;
+
+    this._resetPointerTracking(event.pointerId);
+
+    // If the user dragged from a node toward a rail/junction, enqueue drag-drop switch
+    if (wasDrag && startPoint && this._canEnqueueAction(performance.now())) {
+      this._actionQueue.push({
+        type: 'DRAG_SWITCH',
+        from: startPoint,
+        to: endPoint,
+      });
+    }
+  }
+
+  _handlePointerCancel(event) {
+    if (this._activePointerId === event.pointerId) {
+      this._resetPointerTracking(event.pointerId);
+    }
+  }
+
+  _resetPointerTracking(pointerId) {
+    try {
+      if (this.canvas.hasPointerCapture?.(pointerId)) {
+        this.canvas.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+    this._activePointerId = null;
+    this._pointerDownPoint = null;
+    this._didDrag = false;
   }
 
   _handleKeyDown(event) {
@@ -58,16 +140,65 @@ export class InputHandler {
       if (event.code === 'Space' && targetTag === 'BUTTON') return;
       event.preventDefault();
       this.onPauseToggle?.();
-    } else if (event.code === 'KeyR') {
+      return;
+    }
+
+    if (event.code === 'KeyR') {
       this.onRestart?.();
-    } else if (event.code === 'KeyM') {
+      return;
+    }
+
+    if (event.code === 'KeyM') {
       this.onMuteToggle?.();
+      return;
+    }
+
+    // Node cycling (Tab / KeyQ / KeyE)
+    if (event.code === 'Tab' || event.code === 'KeyE') {
+      event.preventDefault();
+      if (this._canEnqueueAction(performance.now())) {
+        this._actionQueue.push({ type: 'CYCLE_NODE', step: 1 });
+      }
+      return;
+    }
+    if (event.code === 'KeyQ') {
+      event.preventDefault();
+      if (this._canEnqueueAction(performance.now())) {
+        this._actionQueue.push({ type: 'CYCLE_NODE', step: -1 });
+      }
+      return;
+    }
+
+    // Direct node number selection (1-8)
+    const digitMatch = /^Digit([1-8])$/.exec(event.code);
+    if (digitMatch) {
+      if (this._canEnqueueAction(performance.now())) {
+        this._actionQueue.push({ type: 'SELECT_NODE_INDEX', index: Number(digitMatch[1]) - 1 });
+      }
+      return;
+    }
+
+    // Directional rail switching (Arrows / WASD)
+    const dirMap = {
+      ArrowUp: { dx: 0, dy: -1 },
+      KeyW: { dx: 0, dy: -1 },
+      ArrowDown: { dx: 0, dy: 1 },
+      KeyS: { dx: 0, dy: 1 },
+      ArrowLeft: { dx: -1, dy: 0 },
+      KeyA: { dx: -1, dy: 0 },
+      ArrowRight: { dx: 1, dy: 0 },
+      KeyD: { dx: 1, dy: 0 },
+    };
+
+    const dir = dirMap[event.code];
+    if (dir) {
+      event.preventDefault();
+      if (this._canEnqueueAction(performance.now())) {
+        this._actionQueue.push({ type: 'MOVE_DIR', dx: dir.dx, dy: dir.dy });
+      }
     }
   }
 
-  /**
-   * Drain queued stage actions for processing inside engine.update(dt).
-   */
   drainActions() {
     if (this._actionQueue.length === 0) return [];
     const actions = this._actionQueue.slice();
@@ -86,6 +217,8 @@ export class InputHandler {
   destroy() {
     this.clearQueue();
     this._hoverPoint = null;
+    this._activePointerId = null;
+    this._pointerDownPoint = null;
     this._abortController.abort();
   }
 }

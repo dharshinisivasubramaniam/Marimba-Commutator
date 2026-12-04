@@ -48,7 +48,7 @@ function bootstrap() {
 
   const input = new InputHandler({
     canvas,
-    toStageCoords: (x, y) => renderer.toStageCoords(x, y),
+    toStageCoords: (x, y, rect) => renderer.toStageCoords(x, y, rect),
     onPauseToggle: () => engine.togglePause(),
     onRestart: () => engine.restartLevel(),
     onMuteToggle: () => {
