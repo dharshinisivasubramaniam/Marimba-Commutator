@@ -99,6 +99,7 @@ export class UIController {
       btnSettingRotorSpeed: document.getElementById('btn-setting-rotor-speed'),
       btnSettingHints: document.getElementById('btn-setting-hints'),
       btnSettingsReset: document.getElementById('btn-settings-reset'),
+      btnSettingsResetProgress: document.getElementById('btn-settings-reset-progress'),
       btnSettingsDone: document.getElementById('btn-settings-done'),
 
       btnHowtoBack: document.getElementById('btn-howto-back'),
@@ -125,7 +126,7 @@ export class UIController {
       statusDampenerText: document.getElementById('status-dampener-text'),
     };
 
-    this._renderLevelCards(1, new Set());
+    this._renderLevelCards(1, 1, new Set(), {});
     this._bindEvents();
     this.setMenuView(MENU_VIEWS.HOME);
   }
@@ -182,6 +183,9 @@ export class UIController {
       this.els.btnSettingRotorSpeed.textContent = '1.0×';
       this.actions.onSetMuted?.(false);
       this.showToast('Preferences reset to defaults');
+    }, opts);
+    this.els.btnSettingsResetProgress.addEventListener('click', () => {
+      this.actions.onResetProgress?.();
     }, opts);
 
     // How to Play
@@ -246,16 +250,25 @@ export class UIController {
     btn.textContent = isOn ? 'ON' : 'OFF';
   }
 
-  _renderLevelCards(selectedId, completedIds) {
+  _renderLevelCards(selectedId, unlockedId = 1, completedIds = new Set(), bestScores = {}) {
     this.els.levelGrid.innerHTML = '';
 
     for (const level of LEVELS) {
+      const isLocked = level.id > unlockedId;
+      const isCompleted = completedIds.has(level.id);
+
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'level-card';
       card.setAttribute('role', 'listitem');
-      if (level.id === selectedId) card.classList.add('is-selected');
-      if (completedIds.has(level.id)) card.classList.add('is-completed');
+      if (isLocked) {
+        card.classList.add('is-locked');
+        card.disabled = true;
+        card.setAttribute('aria-disabled', 'true');
+      } else {
+        if (level.id === selectedId) card.classList.add('is-selected');
+        if (isCompleted) card.classList.add('is-completed');
+      }
 
       const num = document.createElement('span');
       num.className = 'level-card__num';
@@ -267,41 +280,64 @@ export class UIController {
 
       const meta = document.createElement('span');
       meta.className = 'level-card__meta';
-      meta.textContent = `${level.nodes.length} nodes · ${level.horizontalRails.length}×${level.verticalRails.length} rails`;
+      meta.textContent = isLocked
+        ? `Clear Stage ${level.id - 1} to unlock`
+        : `${level.nodes.length} nodes · ${level.horizontalRails.length}×${level.verticalRails.length} rails`;
 
       card.append(num, name, meta);
+
+      if (!isLocked && isCompleted && bestScores[level.id] !== undefined) {
+        const best = document.createElement('span');
+        best.className = 'level-card__best';
+        best.textContent = `Best ${String(bestScores[level.id]).padStart(4, '0')}`;
+        card.appendChild(best);
+      }
+
       card.addEventListener('click', () => {
+        if (isLocked) return;
         this.actions.onSelectLevel(level.id);
-        this._highlightSelectedLevel(level.id, completedIds);
+        this._highlightSelectedLevel(level.id, unlockedId, completedIds);
       });
 
       this.els.levelGrid.appendChild(card);
     }
 
-    this._updateLevelSummaryText(selectedId);
+    this._updateLevelSummaryText(selectedId, unlockedId);
   }
 
-  _highlightSelectedLevel(selectedId, completedIds) {
+  _highlightSelectedLevel(selectedId, unlockedId, completedIds) {
     const cards = this.els.levelGrid.querySelectorAll('.level-card');
     cards.forEach((card, index) => {
       const id = index + 1;
-      card.classList.toggle('is-selected', id === selectedId);
+      const isLocked = id > unlockedId;
+      card.classList.toggle('is-selected', !isLocked && id === selectedId);
       if (completedIds) {
-        card.classList.toggle('is-completed', completedIds.has(id));
+        card.classList.toggle('is-completed', !isLocked && completedIds.has(id));
       }
     });
-    this._updateLevelSummaryText(selectedId);
+    this._updateLevelSummaryText(selectedId, unlockedId);
   }
 
-  _updateLevelSummaryText(selectedId) {
+  _updateLevelSummaryText(selectedId, unlockedId = 1) {
     const active = LEVELS.find((l) => l.id === selectedId) || LEVELS[0];
     this.els.menuPlayStageName.textContent = `Stage ${active.id}: ${active.name}`;
-    this.els.menuSelectedSummary.textContent = `${active.amphitheater} — ${active.difficulty}`;
-    this.els.levelPreviewNote.textContent = `Stage ${active.id} · ${active.tuningNote}`;
+    this.els.menuSelectedSummary.textContent = `${unlockedId}/${LEVELS.length} Unlocked • ${active.amphitheater}`;
+    const objText = active.objective?.summary || active.tuningNote;
+    this.els.levelPreviewNote.textContent = `Stage ${active.id} Objective: ${objText}`;
   }
 
   syncState(snapshot) {
-    const { state, selectedLevelId, completedLevelIds, level, flowPercent, score, faultReason } = snapshot;
+    const {
+      state,
+      selectedLevelId,
+      unlockedLevelId = 1,
+      completedLevelIds,
+      bestScores = {},
+      level,
+      flowPercent,
+      score,
+      faultReason,
+    } = snapshot;
 
     this.els.app.dataset.gameState = state;
 
@@ -312,7 +348,7 @@ export class UIController {
 
     if (state === GAME_STATES.MENU) {
       this._resetScoreAnimation(0);
-      this._renderLevelCards(selectedLevelId, completedLevelIds);
+      this._renderLevelCards(selectedLevelId, unlockedLevelId, completedLevelIds, bestScores);
     } else if (state === GAME_STATES.PLAYING && score === 0) {
       this._resetScoreAnimation(0);
     } else if (state === GAME_STATES.PAUSED && level) {

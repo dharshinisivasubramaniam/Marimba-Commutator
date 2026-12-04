@@ -1,10 +1,9 @@
 import { CHARGE } from './config.js';
 
 /**
- * Eight progressively challenging percussion amphitheater commutator networks.
- * Each level defines horizontal/vertical electrical rails, valid rail connections,
- * charge nodes, mallet pitch bars, mechanically linked rotors with configurable
- * difficulty, and sweeping acoustic dampeners in 1200x720 space.
+ * Eight unique percussion amphitheater commutator networks with centralized
+ * rail layouts, node counts, rotor difficulty curves, dampener schedules,
+ * and level-specific objectives in 1200x720 stage space.
  */
 
 function makeGridJunctions(hIds, vIds) {
@@ -47,8 +46,16 @@ export const LEVELS = Object.freeze([
     name: 'Overture Hall',
     amphitheater: 'Amphitheater I',
     difficulty: 'Tier I',
-    tuningNote: '2×3 rail bus • Single steady rotor sweeping bay rails',
+    tuningNote: '2×3 rail bus • Single steady rotor • 3 charge nodes',
     targetFlowSeconds: 12,
+    objective: {
+      summary: 'Sustain 12s DC flow & perform 1 switch',
+      targetFlowSeconds: 12,
+      minSwitches: 1,
+      minBestCombo: 0,
+      minClutchTimings: 0,
+      minDcFlowPercent: 0,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Upper Brass', y: 235 },
       { id: 'h2', label: 'Lower Rosewood', y: 445 },
@@ -90,8 +97,16 @@ export const LEVELS = Object.freeze([
     name: 'Rosewood Gallery',
     amphitheater: 'Amphitheater II',
     difficulty: 'Tier II',
-    tuningNote: '2×3 insulated matrix • Reverse-spin rotor across right bay',
+    tuningNote: '2×3 insulated matrix • Reverse rotor • 4 charge nodes',
     targetFlowSeconds: 14,
+    objective: {
+      summary: 'Sustain 14s DC flow & complete 2 switches',
+      targetFlowSeconds: 14,
+      minSwitches: 2,
+      minBestCombo: 0,
+      minClutchTimings: 0,
+      minDcFlowPercent: 0,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Treble Bus', y: 235 },
       { id: 'h2', label: 'Bass Bus', y: 445 },
@@ -134,8 +149,16 @@ export const LEVELS = Object.freeze([
     name: 'Brass Rotunda',
     amphitheater: 'Amphitheater III',
     difficulty: 'Tier III',
-    tuningNote: '3×3 commutator grid • Counter-rotating dual rotors',
+    tuningNote: '3×3 split grid • Dual counter-rotors • Alternating dampeners',
     targetFlowSeconds: 16,
+    objective: {
+      summary: 'Sustain 16s DC flow & reach ×2 combo',
+      targetFlowSeconds: 16,
+      minSwitches: 2,
+      minBestCombo: 2,
+      minClutchTimings: 0,
+      minDcFlowPercent: 0,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Soprano Rail', y: 185 },
       { id: 'h2', label: 'Tenor Rail', y: 340 },
@@ -198,8 +221,16 @@ export const LEVELS = Object.freeze([
     name: 'Harmonic Terrace',
     amphitheater: 'Amphitheater IV',
     difficulty: 'Tier IV',
-    tuningNote: '3×4 amphitheater matrix • Three-arm rotors across bays',
+    tuningNote: '3×4 matrix • 3-arm rotors • 5 charge nodes',
     targetFlowSeconds: 18,
+    objective: {
+      summary: 'Sustain 18s at ≥75% DC & 2 switches',
+      targetFlowSeconds: 18,
+      minSwitches: 2,
+      minBestCombo: 2,
+      minClutchTimings: 0,
+      minDcFlowPercent: 75,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Upper Arc', y: 185 },
       { id: 'h2', label: 'Center Arc', y: 340 },
@@ -264,79 +295,89 @@ export const LEVELS = Object.freeze([
     name: 'Syncopated Vault',
     amphitheater: 'Amphitheater V',
     difficulty: 'Tier V',
-    tuningNote: '3×4 asymmetric rails • Modulated-speed triple rotors',
+    tuningNote: '3×5 wide vault • 3 speed-wave rotors • 6 charge nodes',
     targetFlowSeconds: 20,
+    objective: {
+      summary: 'Sustain 20s at ≥75% DC & reach ×3 combo',
+      targetFlowSeconds: 20,
+      minSwitches: 3,
+      minBestCombo: 3,
+      minClutchTimings: 0,
+      minDcFlowPercent: 75,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Vault High', y: 185 },
       { id: 'h2', label: 'Vault Mid', y: 340 },
       { id: 'h3', label: 'Vault Low', y: 495 },
     ],
     verticalRails: [
-      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 265 },
-      { id: 'v2', label: 'Bus E4', note: 'E4', noteHz: 329.63, x: 488 },
-      { id: 'v3', label: 'Bus A4', note: 'A4', noteHz: 440.0, x: 712 },
-      { id: 'v4', label: 'Bus D5', note: 'D5', noteHz: 587.33, x: 935 },
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 225 },
+      { id: 'v2', label: 'Bus D4', note: 'D4', noteHz: 293.66, x: 412 },
+      { id: 'v3', label: 'Bus E4', note: 'E4', noteHz: 329.63, x: 600 },
+      { id: 'v4', label: 'Bus A4', note: 'A4', noteHz: 440.0, x: 788 },
+      { id: 'v5', label: 'Bus D5', note: 'D5', noteHz: 587.33, x: 975 },
     ],
-    junctions: makeGridJunctions(['h1', 'h2', 'h3'], ['v1', 'v2', 'v3', 'v4']),
+    junctions: makeGridJunctions(['h1', 'h2', 'h3'], ['v1', 'v2', 'v3', 'v4', 'v5']),
     connections: makeFullGridConnections(
       ['h1', 'h2', 'h3'],
-      ['v1', 'v2', 'v3', 'v4'],
-      [['h1:v2', 'h2:v2'], ['h2:v3', 'h3:v3'], ['h3:v1', 'h3:v2']]
+      ['v1', 'v2', 'v3', 'v4', 'v5'],
+      [['h1:v2', 'h2:v2'], ['h2:v4', 'h3:v4'], ['h3:v1', 'h3:v2']]
     ),
     nodes: [
       { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
-      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v3' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v4' },
       { id: 'n3', charge: CHARGE.POSITIVE, junctionId: 'h2:v2' },
-      { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v4' },
-      { id: 'n5', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
+      { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v5' },
+      { id: 'n5', charge: CHARGE.POSITIVE, junctionId: 'h3:v3' },
+      { id: 'n6', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
     ],
     rotors: [
       {
         id: 'rot-1',
-        label: 'E4',
-        x: 600,
+        label: 'D4',
+        x: 318,
         y: 262,
-        radius: 22,
+        radius: 21,
         armCount: 3,
         armLength: 96,
         spinSpeed: 0.94,
         speedWaveAmp: 0.22,
         speedWaveFreq: 0.85,
         initialAngle: 0.2,
-        bayJunctions: ['h1:v2', 'h1:v3', 'h2:v2', 'h2:v3'],
+        bayJunctions: ['h1:v1', 'h1:v2', 'h2:v1', 'h2:v2'],
       },
       {
         id: 'rot-2',
         label: 'A4',
-        x: 376,
-        y: 418,
-        radius: 22,
+        x: 694,
+        y: 262,
+        radius: 21,
         armCount: 2,
         armLength: 96,
         spinSpeed: -0.96,
         speedWaveAmp: 0.18,
         speedWaveFreq: 0.75,
         initialAngle: 1.0,
-        bayJunctions: ['h2:v1', 'h2:v2', 'h3:v1', 'h3:v2'],
+        bayJunctions: ['h1:v3', 'h1:v4', 'h2:v3', 'h2:v4'],
       },
       {
         id: 'rot-3',
         label: 'D5',
-        x: 824,
+        x: 506,
         y: 418,
-        radius: 22,
+        radius: 21,
         armCount: 2,
         armLength: 96,
         spinSpeed: 0.96,
         speedWaveAmp: 0.18,
         speedWaveFreq: 0.75,
         initialAngle: 2.1,
-        bayJunctions: ['h2:v3', 'h2:v4', 'h3:v3', 'h3:v4'],
+        bayJunctions: ['h2:v2', 'h2:v3', 'h3:v2', 'h3:v3'],
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 210, xMax: 990, sweepSpeed: 0.92, phaseOffset: 0.1, width: 90, cycleSeconds: 3.3, offBeatOffset: 0.3, telegraphRatio: 0.22, activeRatio: 0.26 },
-      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 210, xMax: 990, sweepSpeed: 1.02, phaseOffset: 2.0, width: 90, cycleSeconds: 3.3, offBeatOffset: 0.8, telegraphRatio: 0.22, activeRatio: 0.26 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 195, xMax: 1005, sweepSpeed: 0.92, phaseOffset: 0.1, width: 90, cycleSeconds: 3.3, offBeatOffset: 0.3, telegraphRatio: 0.22, activeRatio: 0.26 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 195, xMax: 1005, sweepSpeed: 1.02, phaseOffset: 2.0, width: 90, cycleSeconds: 3.3, offBeatOffset: 0.8, telegraphRatio: 0.22, activeRatio: 0.26 },
     ],
   },
   {
@@ -344,8 +385,16 @@ export const LEVELS = Object.freeze([
     name: 'Resonant Basilica',
     amphitheater: 'Amphitheater VI',
     difficulty: 'Tier VI',
-    tuningNote: '4×4 cathedral bus • Staggered charge lanes & speed-wave rotors',
+    tuningNote: '4×4 cathedral bus • 3 rotors • Off-beat clutch window',
     targetFlowSeconds: 22,
+    objective: {
+      summary: 'Sustain 22s at ≥80% DC & land 1 clutch timing',
+      targetFlowSeconds: 22,
+      minSwitches: 3,
+      minBestCombo: 3,
+      minClutchTimings: 1,
+      minDcFlowPercent: 80,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Crown Rail', y: 158 },
       { id: 'h2', label: 'Choir Rail', y: 274 },
@@ -426,8 +475,16 @@ export const LEVELS = Object.freeze([
     name: 'Polyphonic Bowl',
     amphitheater: 'Amphitheater VII',
     difficulty: 'Tier VII',
-    tuningNote: '4×5 amphitheater grid • High-density 3 & 4-arm rotor gates',
+    tuningNote: '4×5 bowl • 3 staggered dampeners • 7 charge nodes',
     targetFlowSeconds: 24,
+    objective: {
+      summary: 'Sustain 24s at ≥80% DC • 4 switches & ×3 combo',
+      targetFlowSeconds: 24,
+      minSwitches: 4,
+      minBestCombo: 3,
+      minClutchTimings: 0,
+      minDcFlowPercent: 80,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Tier A', y: 158 },
       { id: 'h2', label: 'Tier B', y: 274 },
@@ -454,6 +511,7 @@ export const LEVELS = Object.freeze([
       { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v5' },
       { id: 'n5', charge: CHARGE.POSITIVE, junctionId: 'h3:v3' },
       { id: 'n6', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
+      { id: 'n7', charge: CHARGE.POSITIVE, junctionId: 'h4:v4' },
     ],
     rotors: [
       {
@@ -510,8 +568,16 @@ export const LEVELS = Object.freeze([
     name: 'Grand Resonance Bowl',
     amphitheater: 'Amphitheater VIII',
     difficulty: 'Tier VIII',
-    tuningNote: '4×5 full matrix • Quad 4-blade synchronized rotors',
+    tuningNote: '4×5 full matrix • Quad 4-arm rotors • 8 charge nodes',
     targetFlowSeconds: 26,
+    objective: {
+      summary: 'Sustain 26s at ≥85% DC • 1 clutch & ×4 combo',
+      targetFlowSeconds: 26,
+      minSwitches: 4,
+      minBestCombo: 4,
+      minClutchTimings: 1,
+      minDcFlowPercent: 85,
+    },
     horizontalRails: [
       { id: 'h1', label: 'Crown Bus', y: 158 },
       { id: 'h2', label: 'Upper Arc', y: 274 },
@@ -539,6 +605,7 @@ export const LEVELS = Object.freeze([
       { id: 'n5', charge: CHARGE.POSITIVE, junctionId: 'h3:v4' },
       { id: 'n6', charge: CHARGE.NEGATIVE, junctionId: 'h3:v2' },
       { id: 'n7', charge: CHARGE.POSITIVE, junctionId: 'h4:v5' },
+      { id: 'n8', charge: CHARGE.NEGATIVE, junctionId: 'h4:v1' },
     ],
     rotors: [
       {
@@ -610,10 +677,6 @@ export function getLevelById(levelId) {
   return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
 }
 
-/**
- * Create a mutable runtime snapshot of a level blueprint with resolved
- * junction coordinates, rotor bay anchors, mallet bars, and initial nodes.
- */
 export function createLevelRuntime(levelId) {
   const blueprint = getLevelById(levelId);
   const hMap = new Map(blueprint.horizontalRails.map((r) => [r.id, r]));
@@ -649,6 +712,7 @@ export function createLevelRuntime(levelId) {
     difficulty: blueprint.difficulty,
     tuningNote: blueprint.tuningNote,
     targetFlowSeconds: blueprint.targetFlowSeconds,
+    objective: { ...blueprint.objective },
     horizontalRails: blueprint.horizontalRails.map((r) => ({
       ...r,
       activeCharges: [],

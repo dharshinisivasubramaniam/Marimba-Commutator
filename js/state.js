@@ -1,6 +1,7 @@
 import { GAME_STATES, SIM_CONFIG } from './config.js';
 import { LEVELS } from './levels.js';
 import { CIRCUIT_STATUS } from './network.js';
+import { clearProgress, loadProgress, saveProgress } from './storage.js';
 
 const VALID_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: new Set([GAME_STATES.PLAYING]),
@@ -21,9 +22,13 @@ const VALID_TRANSITIONS = Object.freeze({
  */
 export class GameStateManager {
   constructor() {
+    const saved = loadProgress(LEVELS.length);
     this.state = GAME_STATES.MENU;
-    this.selectedLevelId = 1;
-    this.completedLevelIds = new Set();
+    this.unlockedLevelId = saved.unlockedLevelId;
+    this.selectedLevelId = saved.unlockedLevelId;
+    this.completedLevelIds = new Set(saved.completedLevelIds);
+    this.bestScores = { ...saved.bestScores };
+    this.bestTimes = { ...saved.bestTimes };
 
     // Custom gameplay variables
     this.score = 0;
@@ -45,6 +50,8 @@ export class GameStateManager {
     this.beatClockSeconds = 0;
     this.comboStreak = 0;
     this.bestCombo = 0;
+    this.successfulSwitches = 0;
+    this.clutchTimings = 0;
     this.levelCompletedAwarded = false;
     this.anyRotorDampened = false;
     this.anyDampenerActive = false;
@@ -72,8 +79,17 @@ export class GameStateManager {
     return true;
   }
 
+  isLevelUnlocked(levelId) {
+    return levelId >= 1 && levelId <= this.unlockedLevelId;
+  }
+
   selectLevel(levelId) {
-    this.selectedLevelId = Math.max(1, Math.min(LEVELS.length, levelId));
+    const clamped = Math.max(1, Math.min(LEVELS.length, levelId));
+    if (!this.isLevelUnlocked(clamped)) {
+      return false;
+    }
+    this.selectedLevelId = clamped;
+    return true;
   }
 
   resetForLevel(level) {
@@ -92,6 +108,8 @@ export class GameStateManager {
     this.beatClockSeconds = 0;
     this.comboStreak = 0;
     this.bestCombo = 0;
+    this.successfulSwitches = 0;
+    this.clutchTimings = 0;
     this.levelCompletedAwarded = false;
     this.anyRotorDampened = false;
     this.anyDampenerActive = false;
@@ -109,6 +127,8 @@ export class GameStateManager {
     this.beatClockSeconds = 0;
     this.comboStreak = 0;
     this.bestCombo = 0;
+    this.successfulSwitches = 0;
+    this.clutchTimings = 0;
     this.levelCompletedAwarded = false;
     this.stability = 100;
     this.lives = this.maxLives;
@@ -123,13 +143,51 @@ export class GameStateManager {
 
   markLevelCompleted(levelId) {
     this.completedLevelIds.add(levelId);
+    if (levelId >= this.unlockedLevelId && levelId < LEVELS.length) {
+      this.unlockedLevelId = levelId + 1;
+    }
+    const prevBestScore = this.bestScores[levelId] || 0;
+    if (this.score > prevBestScore) {
+      this.bestScores[levelId] = this.score;
+    }
+    const elapsed = Number(this.stageTimerSeconds.toFixed(1));
+    const prevBestTime = this.bestTimes[levelId];
+    if (prevBestTime === undefined || elapsed < prevBestTime) {
+      this.bestTimes[levelId] = elapsed;
+    }
+
+    const persisted = saveProgress(
+      {
+        unlockedLevelId: this.unlockedLevelId,
+        completedLevelIds: Array.from(this.completedLevelIds),
+        bestScores: this.bestScores,
+        bestTimes: this.bestTimes,
+      },
+      LEVELS.length
+    );
+    this.unlockedLevelId = persisted.unlockedLevelId;
+    this.completedLevelIds = new Set(persisted.completedLevelIds);
+    this.bestScores = { ...persisted.bestScores };
+    this.bestTimes = { ...persisted.bestTimes };
+  }
+
+  resetSavedProgress() {
+    const fresh = clearProgress();
+    this.unlockedLevelId = fresh.unlockedLevelId;
+    this.selectedLevelId = 1;
+    this.completedLevelIds = new Set();
+    this.bestScores = {};
+    this.bestTimes = {};
   }
 
   getSnapshot(level) {
     return {
       state: this.state,
       selectedLevelId: this.selectedLevelId,
+      unlockedLevelId: this.unlockedLevelId,
       completedLevelIds: this.completedLevelIds,
+      bestScores: this.bestScores,
+      bestTimes: this.bestTimes,
       level,
       score: this.score,
       lives: this.lives,
@@ -142,6 +200,8 @@ export class GameStateManager {
       totalNodes: this.totalNodes,
       comboStreak: this.comboStreak,
       bestCombo: this.bestCombo,
+      successfulSwitches: this.successfulSwitches,
+      clutchTimings: this.clutchTimings,
       rotorRpm: this.rotorRpm,
       rotorSpeedMultiplier: this.rotorSpeedMultiplier,
       timerSeconds: this.stageTimerSeconds,

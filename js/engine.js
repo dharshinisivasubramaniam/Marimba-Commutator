@@ -112,16 +112,24 @@ export class GameEngine {
   }
 
   selectLevel(levelId) {
-    this.stateManager.selectLevel(levelId);
+    if (!this.stateManager.selectLevel(levelId)) {
+      this.onToast?.('Complete the previous amphitheater to unlock this stage.', true);
+      return false;
+    }
     if (this.stateManager.state === GAME_STATES.MENU) {
       this.level = createLevelRuntime(this.stateManager.selectedLevelId);
       this.stateManager.resetToMenuPreview(this.level);
       stepMenuPhysics(this.stateManager, this.level, 0);
       this._emitHudUpdate();
     }
+    return true;
   }
 
   startLevel(levelId = this.stateManager.selectedLevelId) {
+    if (!this.stateManager.isLevelUnlocked(levelId)) {
+      this.onToast?.('Stage locked — complete previous stage first.', true);
+      return false;
+    }
     this.stateManager.selectLevel(levelId);
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetForLevel(this.level);
@@ -133,7 +141,19 @@ export class GameEngine {
     this.stateManager.setState(GAME_STATES.PLAYING);
     this.stateManager.notify(this.level);
     this._emitHudUpdate();
-    this.onToast?.(`${this.level.amphitheater}: Tap a + or − node to switch rails`, false);
+    const objText = this.level.objective?.summary || this.level.tuningNote;
+    this.onToast?.(`Stage ${this.level.id}: ${objText}`, false);
+    return true;
+  }
+
+  resetProgress() {
+    this.stateManager.resetSavedProgress();
+    this.level = createLevelRuntime(1);
+    this.stateManager.resetToMenuPreview(this.level);
+    stepMenuPhysics(this.stateManager, this.level, 0);
+    this.stateManager.notify(this.level);
+    this._emitHudUpdate();
+    this.onToast?.('Saved progression reset to Stage 1.', false);
   }
 
   restartLevel() {
@@ -564,12 +584,17 @@ export class GameEngine {
   }
 
   _completeLevel() {
+    const prevUnlocked = this.stateManager.unlockedLevelId;
     this.stateManager.markLevelCompleted(this.level.id);
     this.audio.playStageComplete();
     this.renderer.canvas.style.cursor = 'default';
     this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
     this.stateManager.notify(this.level);
     this._emitHudUpdate();
+
+    if (this.stateManager.unlockedLevelId > prevUnlocked) {
+      this.onToast?.(`Stage ${this.stateManager.unlockedLevelId} unlocked!`, false);
+    }
   }
 
   _triggerGameOver(reason) {

@@ -377,15 +377,18 @@ export function stepPlayingPhysics(stateManager, level, dt) {
       100,
       stateManager.stability + SIM_CONFIG.FLOW_STABILITY_REGEN * dt
     );
-    const flowGain = dt * (0.45 + 0.55 * circuit.currentRatio);
-    stateManager.flowProgressSeconds = Math.min(
-      level.targetFlowSeconds,
-      stateManager.flowProgressSeconds + flowGain
-    );
-    stateManager.stageSyncPercent = Math.min(
-      100,
-      Math.round((stateManager.flowProgressSeconds / Math.max(1, level.targetFlowSeconds)) * 100)
-    );
+
+    const obj = level.objective || { targetFlowSeconds: level.targetFlowSeconds };
+    const minDcPct = obj.minDcFlowPercent || 0;
+    const meetsDcThreshold = circuit.currentPercent >= minDcPct;
+
+    if (meetsDcThreshold) {
+      const flowGain = dt * (0.45 + 0.55 * circuit.currentRatio);
+      stateManager.flowProgressSeconds = Math.min(
+        obj.targetFlowSeconds || level.targetFlowSeconds,
+        stateManager.flowProgressSeconds + flowGain
+      );
+    }
 
     stateManager.scoreRemainder += dt * SIM_CONFIG.FLOW_SCORE_PER_SEC * circuit.currentRatio;
     if (stateManager.scoreRemainder >= 1) {
@@ -394,7 +397,13 @@ export function stepPlayingPhysics(stateManager, level, dt) {
       stateManager.scoreRemainder -= whole;
     }
 
-    if (stateManager.flowProgressSeconds >= level.targetFlowSeconds) {
+    const objectiveEval = evaluateLevelObjective(level, stateManager);
+    const rawSync = Math.round(
+      (stateManager.flowProgressSeconds / Math.max(1, obj.targetFlowSeconds || level.targetFlowSeconds)) * 100
+    );
+    stateManager.stageSyncPercent = objectiveEval.allMet ? 100 : Math.min(99, rawSync);
+
+    if (objectiveEval.allMet) {
       stateManager.stageSyncPercent = 100;
       if (!stateManager.levelCompletedAwarded) {
         stateManager.levelCompletedAwarded = true;
@@ -572,6 +581,10 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   if (!isDuplicatePingPong) {
     stateManager.comboStreak += 1;
     stateManager.bestCombo = Math.max(stateManager.bestCombo, stateManager.comboStreak);
+    stateManager.successfulSwitches += 1;
+    if (clutchWindow) {
+      stateManager.clutchTimings += 1;
+    }
     const rhythmBonus = SIM_CONFIG.TIMING_RHYTHM_BONUS_STEP * Math.min(4, stateManager.comboStreak);
     const clutchBonus = clutchWindow ? SIM_CONFIG.TIMING_CLUTCH_BONUS_SCORE : 0;
     totalAdded = SIM_CONFIG.ROTOR_INDEX_SCORE + rhythmBonus + clutchBonus;
@@ -651,4 +664,24 @@ export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
   }
 
   return best;
+}
+
+/**
+ * Centralized level objective evaluator shared across all 8 stages.
+ */
+export function evaluateLevelObjective(level, stateManager) {
+  const obj = level.objective || { targetFlowSeconds: level.targetFlowSeconds };
+  const targetFlow = obj.targetFlowSeconds || level.targetFlowSeconds;
+  const flowDone = stateManager.flowProgressSeconds >= targetFlow;
+  const switchesDone = stateManager.successfulSwitches >= (obj.minSwitches || 0);
+  const comboDone = stateManager.bestCombo >= (obj.minBestCombo || 0);
+  const clutchDone = stateManager.clutchTimings >= (obj.minClutchTimings || 0);
+
+  return {
+    allMet: flowDone && switchesDone && comboDone && clutchDone,
+    flowDone,
+    switchesDone,
+    comboDone,
+    clutchDone,
+  };
 }
