@@ -100,6 +100,7 @@ function deflectNodeToOrigin(level, node) {
     toY: node.fromY,
     kind: 'collision',
   });
+  spawnParticles(level, { x: impactX, y: impactY, kind: 'collision', count: 12 });
 }
 
 export function computeRotorRpm(level, speedMultiplier = 1.0) {
@@ -300,14 +301,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
   }
 
-  if (level.effects && level.effects.length > 0) {
-    for (let i = level.effects.length - 1; i >= 0; i -= 1) {
-      level.effects[i].remaining -= dt;
-      if (level.effects[i].remaining <= 0) {
-        level.effects.splice(i, 1);
-      }
-    }
-  }
+  tickVisualEffects(level, dt);
 
   // 3. Re-evaluate rail occupancy & circuit flow after any deflections
   const fault = evaluateRailOccupancy(level);
@@ -589,6 +583,13 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   const malletBar = level.malletBars.find((b) => b.vRailId === targetJunction.vId);
   if (malletBar) {
     malletBar.strikeTimer = 0.3;
+    spawnParticles(level, {
+      x: malletBar.x,
+      y: malletBar.y - 12,
+      kind: clutchWindow ? 'clutch' : 'mallet',
+      count: clutchWindow ? 12 : 8,
+      reducedMotion: stateManager.reducedMotion,
+    });
   }
 
   const isDuplicatePingPong =
@@ -683,12 +684,84 @@ export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
   return best;
 }
 
+export const MAX_PARTICLES = 96;
+
+const PARTICLE_PALETTES = Object.freeze({
+  mallet: ['#eab354', '#ffd07b', '#52d18a'],
+  clutch: ['#ffd07b', '#52d18a', '#83efe5'],
+  collision: ['#ef6461', '#ffd07b', '#ff9b85'],
+  dampener: ['#8b7ae8', '#c4b8ff', '#a9b1c2'],
+});
+
+/**
+ * Spawn capped radial particles for mallet strikes, clutch timings,
+ * dampener clamps, and collisions without unbounded allocations.
+ */
+export function spawnParticles(
+  level,
+  { x, y, kind = 'mallet', count = 10, reducedMotion = false }
+) {
+  if (!level || !level.particles || reducedMotion) return;
+  const colors = PARTICLE_PALETTES[kind] || PARTICLE_PALETTES.mallet;
+  const n = Math.max(1, Math.min(18, count));
+  const baseSpeed = kind === 'collision' ? 175 : kind === 'clutch' ? 155 : 120;
+
+  for (let i = 0; i < n; i += 1) {
+    if (level.particles.length >= MAX_PARTICLES) {
+      level.particles.shift();
+    }
+    const angle = (i / n) * Math.PI * 2 + (i % 2 === 0 ? 0.14 : -0.14);
+    const speed = baseSpeed * (0.55 + ((i * 37) % 10) / 14);
+    const life = kind === 'collision' ? 0.44 : 0.48;
+    level.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - (kind === 'mallet' ? 35 : 0),
+      radius: kind === 'clutch' ? 3.2 : 2.6,
+      color: colors[i % colors.length],
+      life,
+      maxLife: life,
+    });
+  }
+}
+
 export function tickVisualEffects(level, dt) {
-  if (!level || !level.effects || level.effects.length === 0) return;
-  for (let i = level.effects.length - 1; i >= 0; i -= 1) {
-    level.effects[i].remaining -= dt;
-    if (level.effects[i].remaining <= 0) {
-      level.effects.splice(i, 1);
+  if (!level) return;
+
+  if (level.dampeners) {
+    for (const damp of level.dampeners) {
+      if (damp.clampFlash > 0) {
+        damp.clampFlash = Math.max(0, damp.clampFlash - dt * 2.8);
+      }
+    }
+  }
+
+  if (level.effects && level.effects.length > 0) {
+    for (let i = level.effects.length - 1; i >= 0; i -= 1) {
+      level.effects[i].remaining -= dt;
+      if (level.effects[i].remaining <= 0) {
+        level.effects.splice(i, 1);
+      }
+    }
+  }
+
+  if (level.particles && level.particles.length > 0) {
+    const drag = Math.exp(-4.2 * dt);
+    let i = 0;
+    while (i < level.particles.length) {
+      const p = level.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        level.particles[i] = level.particles[level.particles.length - 1];
+        level.particles.pop();
+        continue;
+      }
+      p.vx *= drag;
+      p.vy *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      i += 1;
     }
   }
 }

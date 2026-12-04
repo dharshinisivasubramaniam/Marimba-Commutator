@@ -19,6 +19,7 @@ export class Renderer {
 
     this._onResize = this.resize.bind(this);
     this._resizeObserver = null;
+    this._backdropCanvas = this._buildBackdropCache();
     this._initResizeHandling();
     this.resize();
   }
@@ -78,55 +79,69 @@ export class Renderer {
     this._drawAmphitheaterBackdrop(ctx, snapshot.elapsedSeconds, snapshot.reducedMotion);
 
     if (snapshot.level) {
-      this._drawMarimbaResonators(ctx, snapshot.level);
       this._drawBaseRails(ctx, snapshot.level);
       this._drawActiveConnections(ctx, snapshot.level, snapshot.elapsedSeconds, snapshot.reducedMotion);
       this._drawJunctionSockets(ctx, snapshot.level);
       this._drawDampeners(ctx, snapshot.level);
-      this._drawRotatingObstacles(ctx, snapshot.level);
+      this._drawRotatingObstacles(ctx, snapshot.level, snapshot.reducedMotion);
       this._drawTargetIndicators(ctx, snapshot.level);
-      this._drawChargeNodes(ctx, snapshot.level);
+      this._drawChargeNodes(ctx, snapshot.level, snapshot.elapsedSeconds, snapshot.reducedMotion);
       this._drawMalletBars(ctx, snapshot.level);
       this._drawInteractionEffects(ctx, snapshot.level);
+      this._drawParticles(ctx, snapshot.level);
     }
 
     ctx.restore();
   }
 
-  _drawAmphitheaterBackdrop(ctx, elapsedSeconds, reducedMotion) {
+  /**
+   * Pre-render static amphitheater seating tiers, lighting depth, and
+   * beveled rosewood marimba resonator bars onto an offscreen canvas.
+   */
+  _buildBackdropCache() {
+    if (typeof document === 'undefined') return null;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = STAGE_METRICS.WIDTH;
+    offscreen.height = STAGE_METRICS.HEIGHT;
+    const bctx = offscreen.getContext('2d');
+    if (!bctx) return null;
+
     const cx = STAGE_METRICS.WIDTH * 0.5;
     const cy = STAGE_METRICS.HEIGHT * 0.48;
 
-    const spotGrad = ctx.createRadialGradient(cx, 55, 20, cx, cy, 680);
-    spotGrad.addColorStop(0, 'rgba(234, 179, 84, 0.08)');
-    spotGrad.addColorStop(0.45, 'rgba(42, 54, 78, 0.26)');
+    // Warm overhead amphitheater stage spotlight & ambient depth gradient
+    const spotGrad = bctx.createRadialGradient(cx, 50, 20, cx, cy, 700);
+    spotGrad.addColorStop(0, 'rgba(234, 179, 84, 0.11)');
+    spotGrad.addColorStop(0.42, 'rgba(42, 54, 78, 0.28)');
+    spotGrad.addColorStop(0.85, 'rgba(14, 18, 28, 0.22)');
     spotGrad.addColorStop(1, 'rgba(11, 14, 20, 0)');
-    ctx.fillStyle = spotGrad;
-    ctx.fillRect(0, 0, STAGE_METRICS.WIDTH, STAGE_METRICS.HEIGHT);
+    bctx.fillStyle = spotGrad;
+    bctx.fillRect(0, 0, STAGE_METRICS.WIDTH, STAGE_METRICS.HEIGHT);
 
-    ctx.strokeStyle = PALETTE.amphitheaterArc;
-    ctx.lineWidth = 1.4;
+    // Subtle radial acoustic ceiling ribs
+    bctx.strokeStyle = PALETTE.amphitheaterRib;
+    bctx.lineWidth = 1;
+    for (let i = -3; i <= 3; i += 1) {
+      const a = Math.PI * 0.5 + i * 0.23;
+      bctx.beginPath();
+      bctx.moveTo(cx + Math.cos(a) * 145, cy - Math.sin(a) * 145);
+      bctx.lineTo(cx + Math.cos(a) * 580, cy - Math.sin(a) * 580);
+      bctx.stroke();
+    }
+
+    // Concentric amphitheater seating arcs
+    bctx.strokeStyle = PALETTE.amphitheaterArc;
+    bctx.lineWidth = 1.4;
     for (let r = 190; r <= 640; r += 75) {
-      ctx.beginPath();
-      ctx.arc(cx, cy + 40, r, Math.PI * 1.07, Math.PI * 1.93);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx, cy + 40, r, Math.PI * 0.07, Math.PI * 0.93);
-      ctx.stroke();
+      bctx.beginPath();
+      bctx.arc(cx, cy + 40, r, Math.PI * 1.07, Math.PI * 1.93);
+      bctx.stroke();
+      bctx.beginPath();
+      bctx.arc(cx, cy + 40, r, Math.PI * 0.07, Math.PI * 0.93);
+      bctx.stroke();
     }
 
-    if (!reducedMotion) {
-      const pulseRadius = 140 + ((elapsedSeconds * 34) % 410);
-      const pulseAlpha = Math.max(0, 0.07 * (1 - pulseRadius / 550));
-      ctx.strokeStyle = `rgba(76, 212, 200, ${pulseAlpha.toFixed(3)})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, pulseRadius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-
-  _drawMarimbaResonators(ctx, level) {
+    // Rosewood marimba resonator bars with subtle depth shadow & bevel
     const barCount = 14;
     const startX = 175;
     const endX = STAGE_METRICS.WIDTH - 175;
@@ -138,11 +153,44 @@ export class Renderer {
       const barHeight = 415 - Math.abs(i - (barCount - 1) * 0.5) * 14;
       const topY = 120 + (415 - barHeight) * 0.5;
 
-      ctx.fillStyle = 'rgba(94, 41, 31, 0.16)';
-      ctx.strokeStyle = 'rgba(158, 75, 58, 0.24)';
-      ctx.lineWidth = 1;
-      this._roundRect(ctx, x - barWidth * 0.5, topY, barWidth, barHeight, 6);
-      ctx.fill();
+      // Soft depth shadow
+      bctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      this._roundRect(bctx, x - barWidth * 0.5 + 3, topY + 4, barWidth, barHeight, 6);
+      bctx.fill();
+
+      // Rosewood resonator body
+      bctx.fillStyle = 'rgba(94, 41, 31, 0.18)';
+      bctx.strokeStyle = 'rgba(158, 75, 58, 0.26)';
+      bctx.lineWidth = 1;
+      this._roundRect(bctx, x - barWidth * 0.5, topY, barWidth, barHeight, 6);
+      bctx.fill();
+      bctx.stroke();
+
+      // Subtle brass nodal mounting pins
+      bctx.fillStyle = 'rgba(234, 179, 84, 0.16)';
+      bctx.beginPath();
+      bctx.arc(x, topY + 24, 2.2, 0, Math.PI * 2);
+      bctx.arc(x, topY + barHeight - 24, 2.2, 0, Math.PI * 2);
+      bctx.fill();
+    }
+
+    return offscreen;
+  }
+
+  _drawAmphitheaterBackdrop(ctx, elapsedSeconds, reducedMotion) {
+    if (this._backdropCanvas) {
+      ctx.drawImage(this._backdropCanvas, 0, 0);
+    }
+
+    if (!reducedMotion) {
+      const cx = STAGE_METRICS.WIDTH * 0.5;
+      const cy = STAGE_METRICS.HEIGHT * 0.48;
+      const pulseRadius = 140 + ((elapsedSeconds * 34) % 410);
+      const pulseAlpha = Math.max(0, 0.07 * (1 - pulseRadius / 550));
+      ctx.strokeStyle = `rgba(76, 212, 200, ${pulseAlpha.toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseRadius, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -384,6 +432,31 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
+      // Activation clamp flash pulse when dampener seals shut
+      if (damp.clampFlash > 0) {
+        ctx.strokeStyle = `rgba(220, 210, 255, ${(damp.clampFlash * 0.7).toFixed(3)})`;
+        ctx.lineWidth = 4;
+        this._roundRect(ctx, x - 3, minY - 3, damp.width + 6, height + 6, 16);
+        ctx.stroke();
+      }
+
+      // Inward-closing amber warning brackets during TELEGRAPHING
+      if (isTele) {
+        const shrink = (1 - damp.telegraphProgress) * 10;
+        const bx1 = x - shrink;
+        const bx2 = x + damp.width + shrink;
+        const by1 = minY - shrink;
+        const by2 = maxY + shrink;
+        ctx.strokeStyle = PALETTE.chargePos;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1 + 12); ctx.lineTo(bx1, by1); ctx.lineTo(bx1 + 12, by1);
+        ctx.moveTo(bx2 - 12, by1); ctx.lineTo(bx2, by1); ctx.lineTo(bx2, by1 + 12);
+        ctx.moveTo(bx1, by2 - 12); ctx.lineTo(bx1, by2); ctx.lineTo(bx1 + 12, by2);
+        ctx.moveTo(bx2 - 12, by2); ctx.lineTo(bx2, by2); ctx.lineTo(bx2, by2 - 12);
+        ctx.stroke();
+      }
+
       // Acoustic louver slats (narrowing/closing during telegraphing, sealed when active)
       ctx.strokeStyle = isAct
         ? 'rgba(245, 240, 230, 0.48)'
@@ -431,7 +504,7 @@ export class Renderer {
    * Draw rotating commutator obstacle hubs, rail mounting struts, spinning blades,
    * and speed/direction visual feedback.
    */
-  _drawRotatingObstacles(ctx, level) {
+  _drawRotatingObstacles(ctx, level, reducedMotion = false) {
     for (const rotor of level.rotors) {
       const speed = rotor.currentSpinSpeed ?? rotor.spinSpeed;
       const isClockwise = speed >= 0;
@@ -494,12 +567,23 @@ export class Renderer {
         ctx.fill();
       }
 
-      // 4. Rotating insulator/commutator arms
+      // 4. Rotating insulator/commutator arms + motion trail arc
       const armStep = (Math.PI * 2) / rotor.armCount;
       for (let i = 0; i < rotor.armCount; i += 1) {
         const a = rotor.angle + i * armStep;
         const tx = Math.cos(a) * rotor.armLength;
         const ty = Math.sin(a) * rotor.armLength;
+
+        if (!reducedMotion && absSpeed > 0.35) {
+          const trailSpan = Math.min(0.45, absSpeed * 0.24);
+          const trailStart = isClockwise ? a - trailSpan : a;
+          const trailEnd = isClockwise ? a : a + trailSpan;
+          ctx.strokeStyle = 'rgba(239, 100, 97, 0.22)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, rotor.armLength, trailStart, trailEnd);
+          ctx.stroke();
+        }
 
         ctx.strokeStyle =
           rotor.collisionTimer > 0
@@ -591,10 +675,11 @@ export class Renderer {
     }
   }
 
-  _drawChargeNodes(ctx, level) {
+  _drawChargeNodes(ctx, level, elapsedSeconds = 0, reducedMotion = false) {
     for (const node of level.nodes) {
       const isPos = node.charge === CHARGE.POSITIVE;
       const isSelected = level.selectedNodeId === node.id;
+      const breathe = reducedMotion ? 0 : Math.sin(elapsedSeconds * 3.2 + (isPos ? 0 : Math.PI)) * 2;
 
       ctx.save();
       ctx.translate(node.x, node.y);
@@ -644,11 +729,35 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Ambient charge glow
+      // Charge-specific ambient glow & signature aura
       ctx.fillStyle = isPos ? PALETTE.chargePosGlow : PALETTE.chargeNegGlow;
       ctx.beginPath();
-      ctx.arc(0, 0, 23, 0, Math.PI * 2);
+      ctx.arc(0, 0, 23 + breathe, 0, Math.PI * 2);
       ctx.fill();
+
+      if (!reducedMotion) {
+        if (isPos) {
+          // Positive (+): warm golden radial solar ticks
+          ctx.strokeStyle = 'rgba(255, 208, 123, 0.55)';
+          ctx.lineWidth = 1.6;
+          for (let k = 0; k < 4; k += 1) {
+            const a = elapsedSeconds * 1.1 + k * (Math.PI * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 19, Math.sin(a) * 19);
+            ctx.lineTo(Math.cos(a) * 24, Math.sin(a) * 24);
+            ctx.stroke();
+          }
+        } else {
+          // Negative (−): twin orbiting cyan electron sparks
+          ctx.fillStyle = '#83efe5';
+          for (let k = 0; k < 2; k += 1) {
+            const a = -elapsedSeconds * 2.1 + k * Math.PI;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * 21.5, Math.sin(a) * 21.5, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
 
       // Core node disc
       ctx.fillStyle = isPos ? PALETTE.chargePos : PALETTE.chargeNeg;
@@ -786,6 +895,26 @@ export class Renderer {
     }
   }
 
+  /**
+   * Render capped particle pool efficiently with zero shadowBlur.
+   */
+  _drawParticles(ctx, level) {
+    const particles = level.particles;
+    if (!particles || particles.length === 0) return;
+
+    ctx.save();
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i];
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _roundRect(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w * 0.5, h * 0.5);
     ctx.beginPath();
@@ -806,6 +935,7 @@ export class Renderer {
     if (window.visualViewport) {
       window.visualViewport.removeEventListener('resize', this._onResize);
     }
+    this._backdropCanvas = null;
     this.ctx = null;
   }
 }

@@ -13,6 +13,7 @@ import {
   attemptNodeSwitch,
   findJunctionInDirection,
   spawnInteractionEffect,
+  spawnParticles,
   stepMenuPhysics,
   stepPlayingPhysics,
   tickVisualEffects,
@@ -409,6 +410,13 @@ export class GameEngine {
         y: outcome.junction.y,
         kind: isClutch ? 'bonus' : 'success',
       });
+      spawnParticles(this.level, {
+        x: outcome.junction.x,
+        y: outcome.junction.y,
+        kind: isClutch ? 'clutch' : 'mallet',
+        count: isClutch ? 14 : 8,
+        reducedMotion: this.stateManager.reducedMotion,
+      });
       if (isClutch && !outcome.rewardSuppressed) {
         this.audio.playTimingBonus(outcome.noteHz);
         this.onToast?.(`Off-Beat Clutch! +${outcome.bonusScore} pts (+Stability)`, false);
@@ -428,6 +436,13 @@ export class GameEngine {
       x: targetJ ? targetJ.x : node.x,
       y: targetJ ? targetJ.y : node.y,
       kind: 'fail',
+    });
+    spawnParticles(this.level, {
+      x: targetJ ? targetJ.x : node.x,
+      y: targetJ ? targetJ.y : node.y,
+      kind: outcome.dampened ? 'dampener' : 'collision',
+      count: 9,
+      reducedMotion: this.stateManager.reducedMotion,
     });
 
     if (outcome.gameOver) {
@@ -617,9 +632,16 @@ export class GameEngine {
     this.audio.playStageComplete(this.level.id >= LEVELS.length);
     this.renderer.canvas.style.cursor = 'default';
 
-    // Spawn celebratory resonance ripples across all active nodes
+    // Spawn celebratory resonance ripples & particles across all active nodes
     for (const node of this.level.nodes) {
       spawnInteractionEffect(this.level, { x: node.x, y: node.y, kind: 'bonus' });
+      spawnParticles(this.level, {
+        x: node.x,
+        y: node.y,
+        kind: 'clutch',
+        count: 10,
+        reducedMotion: this.stateManager.reducedMotion,
+      });
     }
 
     this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);

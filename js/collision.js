@@ -249,12 +249,16 @@ export function updateDampenerCollisions(levelRuntime, beatClockSeconds) {
     const activeThreshold = 1 - activeRatio;
     const telegraphThreshold = Math.max(0, activeThreshold - telegraphRatio);
 
+    const wasActive = Boolean(damp.isActive);
     if (u >= activeThreshold) {
       damp.phase = 'ACTIVE';
       damp.isActive = true;
       damp.isTelegraphing = false;
       damp.telegraphProgress = 1;
       damp.activeProgress = (u - activeThreshold) / Math.max(0.01, 1 - activeThreshold);
+      if (!wasActive) {
+        damp.clampFlash = 1;
+      }
       anyActive = true;
     } else if (u >= telegraphThreshold) {
       damp.phase = 'TELEGRAPHING';

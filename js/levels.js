@@ -730,6 +730,7 @@ export function createLevelRuntime(levelId) {
     renderedConnections: [],
     targetIndicators: [],
     effects: [],
+    particles: [],
     collisionCooldowns: new Map(),
     selectedNodeId: null,
     nodes: blueprint.nodes.map((n) => {
@@ -777,6 +778,7 @@ export function createLevelRuntime(levelId) {
       isActive: false,
       telegraphProgress: 0,
       activeProgress: 0,
+      clampFlash: 0,
     })),
   };
 }
