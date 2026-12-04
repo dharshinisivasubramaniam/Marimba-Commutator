@@ -89,6 +89,13 @@ export class Renderer {
       this._drawMalletBars(ctx, snapshot.level);
       this._drawInteractionEffects(ctx, snapshot.level);
       this._drawParticles(ctx, snapshot.level);
+      this._drawTutorialCue(
+        ctx,
+        snapshot.level,
+        snapshot.tutorialCue,
+        snapshot.elapsedSeconds,
+        snapshot.reducedMotion
+      );
     }
 
     ctx.restore();
@@ -913,6 +920,105 @@ export class Renderer {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  /**
+   * Render non-intrusive canvas callouts for the guided first-level tutorial.
+   */
+  _drawTutorialCue(ctx, level, cue, elapsedSeconds = 0, reducedMotion = false) {
+    if (!cue || !level) return;
+
+    const pulse = reducedMotion ? 0.7 : 0.65 + 0.35 * Math.sin(elapsedSeconds * 4.2);
+
+    ctx.save();
+    if (cue.focusKind === 'nodes') {
+      for (const node of level.nodes) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 33 + (reducedMotion ? 0 : Math.sin(elapsedSeconds * 4) * 3), 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(234, 179, 84, ${0.42 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      const anchor = level.nodes[0];
+      if (anchor) {
+        this._drawCalloutTag(ctx, anchor.x, anchor.y - 46, 'TAP / CLICK NODE', PALETTE.chargePos);
+      }
+    } else if (cue.focusKind === 'targets') {
+      const validTargets = (level.targetIndicators || []).filter((ind) => ind.valid);
+      for (const ind of validTargets) {
+        ctx.beginPath();
+        ctx.arc(ind.x, ind.y, 26 + (reducedMotion ? 0 : Math.sin(elapsedSeconds * 5) * 3), 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(82, 209, 138, ${0.72 * pulse})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      const primary = validTargets[0];
+      if (primary) {
+        this._drawCalloutTag(ctx, primary.x, primary.y - 36, 'TAP OPEN RING OR BAR BELOW', PALETTE.emerald);
+      }
+    } else if (cue.focusKind === 'hazards') {
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
+      for (const rot of level.rotors || []) {
+        ctx.beginPath();
+        ctx.arc(rot.x, rot.y, rot.armLength + 12, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(234, 179, 84, ${0.45 * pulse})`;
+        ctx.stroke();
+        this._drawCalloutTag(ctx, rot.x, rot.y - rot.armLength - 22, 'SPINNING ROTOR BAY', PALETTE.chargePos);
+        break;
+      }
+      const damp = level.dampeners?.[0];
+      if (damp) {
+        ctx.beginPath();
+        ctx.arc(damp.x, damp.y, 54, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(139, 122, 232, ${0.75 * pulse})`;
+        ctx.stroke();
+        this._drawCalloutTag(ctx, damp.x, damp.y + 62, 'DAMPENER SWEEP', '#c0b3ff');
+      }
+      ctx.setLineDash([]);
+    } else if (cue.focusKind === 'rails') {
+      const hr = level.horizontalRails?.[0];
+      if (hr) {
+        this._drawCalloutTag(
+          ctx,
+          STAGE_METRICS.WIDTH * 0.5,
+          hr.y - 28,
+          'RULE: NO MATCHING (+) OR (−) ON SAME RAIL',
+          PALETTE.railFaultCoral
+        );
+      }
+    } else if (cue.focusKind === 'sync') {
+      this._drawCalloutTag(
+        ctx,
+        STAGE_METRICS.WIDTH * 0.5,
+        118,
+        'SUSTAIN DC FLOW UNTIL STAGE SYNC REACHES 100%',
+        PALETTE.railActiveCyan
+      );
+    }
+    ctx.restore();
+  }
+
+  _drawCalloutTag(ctx, x, y, text, accentColor) {
+    const clampedX = Math.max(150, Math.min(STAGE_METRICS.WIDTH - 150, x));
+    const clampedY = Math.max(36, Math.min(STAGE_METRICS.HEIGHT - 36, y));
+    ctx.font = '700 11px Consolas, monospace';
+    const width = ctx.measureText(text).width + 22;
+    const height = 24;
+
+    ctx.fillStyle = 'rgba(13, 18, 28, 0.92)';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.4;
+    this._roundRect(ctx, clampedX - width * 0.5, clampedY - height * 0.5, width, height, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.textPrimary;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, clampedX, clampedY + 0.5);
   }
 
   _roundRect(ctx, x, y, w, h, r) {

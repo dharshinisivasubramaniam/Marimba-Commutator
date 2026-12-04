@@ -19,6 +19,7 @@ import {
   tickVisualEffects,
 } from './physics.js';
 import { GameStateManager } from './state.js';
+import { TutorialController } from './tutorial.js';
 
 /**
  * Core HTML5 Canvas game engine.
@@ -27,15 +28,18 @@ import { GameStateManager } from './state.js';
  * physics, input, audio, and rendering.
  */
 export class GameEngine {
-  constructor({ renderer, audio, input = null, onStateChange, onHudUpdate, onToast }) {
+  constructor({ renderer, audio, input = null, onStateChange, onHudUpdate, onTutorialUpdate, onAnimate, onToast }) {
     this.renderer = renderer;
     this.audio = audio;
     this.input = input;
     this.onStateChange = onStateChange;
     this.onHudUpdate = onHudUpdate;
+    this.onTutorialUpdate = onTutorialUpdate;
+    this.onAnimate = onAnimate;
     this.onToast = onToast;
 
     this.stateManager = new GameStateManager();
+    this.tutorial = new TutorialController();
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetToMenuPreview(this.level);
 
@@ -128,7 +132,7 @@ export class GameEngine {
     return true;
   }
 
-  startLevel(levelId = this.stateManager.selectedLevelId) {
+  startLevel(levelId = this.stateManager.selectedLevelId, options = {}) {
     if (!this.stateManager.isLevelUnlocked(levelId)) {
       this.onToast?.('Stage locked — complete previous stage first.', true);
       return false;
@@ -137,6 +141,16 @@ export class GameEngine {
     this.stateManager.selectLevel(levelId);
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetForLevel(this.level);
+
+    const runTutorial =
+      options.tutorial === true ||
+      (options.tutorial !== false && levelId === 1 && !this.stateManager.tutorialCompleted);
+    if (runTutorial) {
+      this.tutorial.start(this.stateManager);
+    } else {
+      this.tutorial.stop(this.stateManager, false);
+    }
+
     this.input?.clearQueue();
     this._lastHudEmitAt = -1;
     this._lastFaultToastAt = -10;
@@ -146,9 +160,37 @@ export class GameEngine {
     this.stateManager.setState(GAME_STATES.PLAYING);
     this.stateManager.notify(this.level);
     this._emitHudUpdate();
-    const objText = this.level.objective?.summary || this.level.tuningNote;
-    this.onToast?.(`Stage ${this.level.id}: ${objText}`, false);
+    this._emitTutorialUpdate();
+    if (runTutorial) {
+      this.onToast?.('Guided Tutorial started — follow the step card or click Skip anytime.', false);
+    } else {
+      const objText = this.level.objective?.summary || this.level.tuningNote;
+      this.onToast?.(`Stage ${this.level.id}: ${objText}`, false);
+    }
     return true;
+  }
+
+  startTutorial() {
+    this.startLevel(1, { tutorial: true });
+  }
+
+  advanceTutorial() {
+    if (!this.tutorial.isActive) return;
+    const stillActive = this.tutorial.advance(this.stateManager);
+    this._emitTutorialUpdate();
+    this._emitHudUpdate();
+    if (!stillActive) {
+      this.audio.playNodeSelect(392.0);
+      this.onToast?.('Tutorial complete! Sustain DC Flow to finish Stage 1.', false);
+    }
+  }
+
+  skipTutorial() {
+    if (!this.tutorial.isActive) return;
+    this.tutorial.skip(this.stateManager);
+    this._emitTutorialUpdate();
+    this._emitHudUpdate();
+    this.onToast?.('Tutorial skipped — Stage 1 free play active.', false);
   }
 
   resetProgress() {
@@ -186,6 +228,7 @@ export class GameEngine {
       this._lastTimestamp = performance.now();
       this.input?.clearQueue();
       this.stateManager.notify(this.level);
+      this._emitTutorialUpdate();
     }
   }
 
@@ -198,6 +241,7 @@ export class GameEngine {
   }
 
   returnToMenu() {
+    this.tutorial.stop(this.stateManager, false);
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetToMenuPreview(this.level);
     this.input?.clearQueue();
@@ -206,6 +250,7 @@ export class GameEngine {
     stepMenuPhysics(this.stateManager, this.level, 0);
     this.stateManager.notify(this.level);
     this._emitHudUpdate();
+    this._emitTutorialUpdate();
   }
 
   _tick(timestamp) {
@@ -218,6 +263,7 @@ export class GameEngine {
 
     this.processInput();
     this.update(dt);
+    this.onAnimate?.(dt, this.stateManager.reducedMotion);
     this.render();
 
     this._scheduleNextFrame();
@@ -262,6 +308,10 @@ export class GameEngine {
       } else if (action.type === 'MOVE_DIR') {
         this._handleMoveDirectionAction(action.dx, action.dy);
       }
+    }
+
+    if (this.tutorial.update(0, this.stateManager, this.level)) {
+      this._emitTutorialUpdate();
     }
   }
 
@@ -498,6 +548,9 @@ export class GameEngine {
     }
 
     const outcome = stepPlayingPhysics(this.stateManager, this.level, dt);
+    if (this.tutorial.update(dt, this.stateManager, this.level)) {
+      this._emitTutorialUpdate();
+    }
     this.audio.updateContinuousAudio(dt, {
       state,
       rotorRpm: this.stateManager.rotorRpm,
@@ -618,6 +671,10 @@ export class GameEngine {
       level: this.level,
       elapsedSeconds: this.stateManager.ambientSeconds,
       reducedMotion: this.stateManager.reducedMotion,
+      tutorialCue:
+        this.stateManager.state === GAME_STATES.PLAYING
+          ? this.tutorial.getCanvasCue(this.level)
+          : null,
     });
   }
 
@@ -626,6 +683,13 @@ export class GameEngine {
       return;
     }
     this._completionProcessed = true;
+
+    if (this.tutorial.isActive) {
+      this.tutorial.stop(this.stateManager, true);
+      this._emitTutorialUpdate();
+    } else if (this.level.id === 1 && !this.stateManager.tutorialCompleted) {
+      this.stateManager.markTutorialCompleted();
+    }
 
     const prevUnlocked = this.stateManager.unlockedLevelId;
     this.stateManager.markLevelCompleted(this.level.id);
@@ -657,6 +721,10 @@ export class GameEngine {
     if (this.stateManager.state !== GAME_STATES.PLAYING) {
       return;
     }
+    if (this.tutorial.isActive) {
+      this.tutorial.stop(this.stateManager, false);
+      this._emitTutorialUpdate();
+    }
     this.stateManager.faultReason = reason;
     this.audio.playGameOver();
     this.renderer.canvas.style.cursor = 'default';
@@ -667,6 +735,10 @@ export class GameEngine {
 
   _emitHudUpdate() {
     this.onHudUpdate?.(this.stateManager.getSnapshot(this.level));
+  }
+
+  _emitTutorialUpdate() {
+    this.onTutorialUpdate?.(this.tutorial.getOverlayState());
   }
 
   destroy() {

@@ -29,6 +29,9 @@ export class GameStateManager {
     this.completedLevelIds = new Set(saved.completedLevelIds);
     this.bestScores = { ...saved.bestScores };
     this.bestTimes = { ...saved.bestTimes };
+    this.tutorialCompleted = Boolean(saved.tutorialCompleted);
+    this.tutorialActive = false;
+    this.tutorialHoldSync = false;
 
     // Custom gameplay variables
     this.score = 0;
@@ -119,6 +122,8 @@ export class GameStateManager {
     this.lifeGraceSeconds = 0;
     this.activeFault = null;
     this.faultReason = '';
+    this.tutorialActive = false;
+    this.tutorialHoldSync = false;
   }
 
   resetToMenuPreview(level) {
@@ -142,6 +147,8 @@ export class GameStateManager {
     this.lifeGraceSeconds = 0;
     this.activeFault = null;
     this.faultReason = '';
+    this.tutorialActive = false;
+    this.tutorialHoldSync = false;
   }
 
   markLevelCompleted(levelId) {
@@ -165,6 +172,7 @@ export class GameStateManager {
         completedLevelIds: Array.from(this.completedLevelIds),
         bestScores: this.bestScores,
         bestTimes: this.bestTimes,
+        tutorialCompleted: this.tutorialCompleted,
       },
       LEVELS.length
     );
@@ -172,6 +180,22 @@ export class GameStateManager {
     this.completedLevelIds = new Set(persisted.completedLevelIds);
     this.bestScores = { ...persisted.bestScores };
     this.bestTimes = { ...persisted.bestTimes };
+    this.tutorialCompleted = Boolean(persisted.tutorialCompleted);
+  }
+
+  markTutorialCompleted() {
+    if (this.tutorialCompleted) return;
+    this.tutorialCompleted = true;
+    saveProgress(
+      {
+        unlockedLevelId: this.unlockedLevelId,
+        completedLevelIds: Array.from(this.completedLevelIds),
+        bestScores: this.bestScores,
+        bestTimes: this.bestTimes,
+        tutorialCompleted: true,
+      },
+      LEVELS.length
+    );
   }
 
   resetSavedProgress() {
@@ -181,6 +205,7 @@ export class GameStateManager {
     this.completedLevelIds = new Set();
     this.bestScores = {};
     this.bestTimes = {};
+    this.tutorialCompleted = Boolean(fresh.tutorialCompleted);
   }
 
   getSnapshot(level) {
@@ -191,6 +216,8 @@ export class GameStateManager {
       completedLevelIds: this.completedLevelIds,
       bestScores: this.bestScores,
       bestTimes: this.bestTimes,
+      tutorialCompleted: this.tutorialCompleted,
+      tutorialActive: this.tutorialActive,
       level,
       score: this.score,
       lives: this.lives,

@@ -61,6 +61,7 @@ export function createDefaultProgress() {
     completedLevelIds: [],
     bestScores: {},
     bestTimes: {},
+    tutorialCompleted: false,
   };
 }
 
@@ -107,11 +108,17 @@ function sanitizeProgress(raw, maxLevels) {
     }
   }
 
+  const tutorialCompleted =
+    typeof raw.tutorialCompleted === 'boolean'
+      ? raw.tutorialCompleted
+      : completedSet.has(1);
+
   return {
     unlockedLevelId: Math.max(unlocked, highestFromCompleted),
     completedLevelIds: Array.from(completedSet).sort((a, b) => a - b),
     bestScores,
     bestTimes,
+    tutorialCompleted,
   };
 }
 

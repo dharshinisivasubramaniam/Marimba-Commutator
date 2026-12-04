@@ -419,6 +419,66 @@ button:focus-visible {
   color: #ffd3d2;
 }
 
+/* Guided Tutorial Banner */
+.tutorial-banner {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: calc(var(--z-toast) - 1);
+  max-width: 390px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: rgba(15, 20, 30, 0.92);
+  border: 1px solid var(--border-brass);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: panelRise 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tutorial-banner[hidden] {
+  display: none;
+}
+
+.tutorial-banner__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.tutorial-banner__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tutorial-banner__body {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.tutorial-banner__hint {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--accent-cyan);
+}
+
+.tutorial-banner__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: 2px;
+}
+
 /* ==========================================================================
    Overlays & Menu Architecture
    ========================================================================== */
@@ -535,7 +595,7 @@ button:focus-visible {
 
 .menu-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
   width: 100%;
 }
@@ -842,53 +902,88 @@ button:focus-visible {
   color: var(--text-primary);
 }
 
-/* How To Play Grid */
-.howto-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+/* Interactive How To Play */
+.howto-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.howto-card {
+.howto-tab {
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.howto-tab:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.howto-tab.is-active {
+  background: var(--accent-amber-soft);
+  border-color: var(--border-brass);
+  color: var(--accent-amber-bright);
+}
+
+.howto-demo-box {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: #0d121c;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+#howto-demo-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 580 / 196;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.howto-demo-caption {
+  padding: 7px var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(20, 26, 39, 0.92);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-cyan);
+  text-align: center;
+}
+
+.howto-summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.howto-controls-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
+}
+
+.howto-control-chip {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-subtle);
-}
-
-.howto-card__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.howto-card__icon {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  color: var(--accent-amber);
-}
-
-.howto-card__title {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
-
-.howto-card__body {
-  margin: 0;
-  font-size: var(--text-xs);
+  font-size: 0.72rem;
   color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.howto-control-chip strong {
+  color: var(--text-primary);
 }
 
 @keyframes victoryPulse {
@@ -1169,8 +1264,18 @@ button:focus-visible {
   }
 
   .level-grid,
-  .howto-grid {
+  .menu-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .howto-controls-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .tutorial-banner {
+    left: var(--space-2);
+    right: var(--space-2);
+    max-width: none;
   }
 
   .icon-btn__text {
@@ -1202,11 +1307,7 @@ button:focus-visible {
   }
 
   .menu-actions {
-    grid-template-columns: 1fr;
-  }
-
-  .howto-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .level-preview-bar {

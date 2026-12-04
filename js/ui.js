@@ -1,5 +1,6 @@
 import { GAME_STATES } from './config.js';
 import { LEVELS } from './levels.js';
+import { HowToPlayShowcase } from './tutorial.js';
 
 const MENU_VIEWS = Object.freeze({
   HOME: 'home',
@@ -84,6 +85,7 @@ export class UIController {
       btnMenuPlay: document.getElementById('btn-menu-play'),
       menuPlayStageName: document.getElementById('menu-play-stage-name'),
       btnMenuLevels: document.getElementById('btn-menu-levels'),
+      btnMenuTutorial: document.getElementById('btn-menu-tutorial'),
       btnMenuSettings: document.getElementById('btn-menu-settings'),
       btnMenuHowto: document.getElementById('btn-menu-howto'),
 
@@ -107,7 +109,20 @@ export class UIController {
       btnSettingsDone: document.getElementById('btn-settings-done'),
 
       btnHowtoBack: document.getElementById('btn-howto-back'),
+      btnHowtoTutorial: document.getElementById('btn-howto-tutorial'),
       btnHowtoPlay: document.getElementById('btn-howto-play'),
+      howtoTabs: document.getElementById('howto-tabs'),
+      howtoDemoCanvas: document.getElementById('howto-demo-canvas'),
+      howtoDemoCaption: document.getElementById('howto-demo-caption'),
+      howtoTopicSummary: document.getElementById('howto-topic-summary'),
+
+      tutorialBanner: document.getElementById('tutorial-banner'),
+      tutorialStepBadge: document.getElementById('tutorial-step-badge'),
+      tutorialStepTitle: document.getElementById('tutorial-step-title'),
+      tutorialStepBody: document.getElementById('tutorial-step-body'),
+      tutorialStepHint: document.getElementById('tutorial-step-hint'),
+      btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
+      btnTutorialNext: document.getElementById('btn-tutorial-next'),
 
       pausedStageLabel: document.getElementById('paused-stage-label'),
       btnResume: document.getElementById('btn-resume'),
@@ -140,6 +155,12 @@ export class UIController {
       statusDampenerText: document.getElementById('status-dampener-text'),
     };
 
+    this.howtoShowcase = new HowToPlayShowcase(
+      this.els.howtoDemoCanvas,
+      this.els.howtoDemoCaption,
+      this.els.howtoTopicSummary
+    );
+
     this._renderLevelCards(1, 1, new Set(), {});
     this._bindEvents();
     this.setMenuView(MENU_VIEWS.HOME);
@@ -151,8 +172,12 @@ export class UIController {
     // Main Menu navigation
     this.els.btnMenuPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
     this.els.btnMenuLevels.addEventListener('click', () => this.setMenuView(MENU_VIEWS.LEVELS), opts);
+    this.els.btnMenuTutorial.addEventListener('click', () => this.actions.onStartTutorial?.(), opts);
     this.els.btnMenuSettings.addEventListener('click', () => this.setMenuView(MENU_VIEWS.SETTINGS), opts);
-    this.els.btnMenuHowto.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOWTO), opts);
+    this.els.btnMenuHowto.addEventListener('click', () => {
+      this.setMenuView(MENU_VIEWS.HOWTO);
+      this.howtoShowcase?.updateAndRender(0, this.preferences.reducedMotion);
+    }, opts);
 
     // Level Select
     this.els.btnLevelsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
@@ -215,9 +240,31 @@ export class UIController {
       this.actions.onResetProgress?.();
     }, opts);
 
-    // How to Play
+    // How to Play & Tutorial
     this.els.btnHowtoBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
+    this.els.btnHowtoTutorial.addEventListener('click', () => this.actions.onStartTutorial?.(), opts);
     this.els.btnHowtoPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
+    this.els.howtoTabs?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.howto-tab');
+      if (!btn || !btn.dataset.topic) return;
+      const allTabs = this.els.howtoTabs.querySelectorAll('.howto-tab');
+      allTabs.forEach((tab) => {
+        const active = tab === btn;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+      this.howtoShowcase?.setTopic(btn.dataset.topic);
+      this.howtoShowcase?.updateAndRender(0, this.preferences.reducedMotion);
+    }, opts);
+
+    this.els.btnTutorialSkip?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.actions.onSkipTutorial?.();
+    }, opts);
+    this.els.btnTutorialNext?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.actions.onAdvanceTutorial?.();
+    }, opts);
 
     // HUD Controls (blur after pointer clicks so Space always controls pause)
     this.els.btnRotorSpeed.addEventListener('click', (e) => {
@@ -413,6 +460,41 @@ export class UIController {
     const isInStage = state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;
     this.els.btnPause.disabled = !isInStage;
     this.els.btnRestartHud.disabled = !isInStage;
+
+    const completedTut = Boolean(snapshot.tutorialCompleted);
+    if (this.els.btnMenuTutorial) {
+      this.els.btnMenuTutorial.textContent = completedTut ? 'Replay Tutorial' : 'Guided Tutorial';
+    }
+    if (this.els.btnHowtoTutorial) {
+      this.els.btnHowtoTutorial.textContent = completedTut ? 'Replay Tutorial' : 'Start Guided Tutorial';
+    }
+    if (state !== GAME_STATES.PLAYING && this.els.tutorialBanner) {
+      this.els.tutorialBanner.hidden = true;
+    }
+  }
+
+  updateTutorialBanner(tutorialState) {
+    if (!this.els.tutorialBanner) return;
+    if (!tutorialState || !tutorialState.active) {
+      this.els.tutorialBanner.hidden = true;
+      return;
+    }
+    this.els.tutorialBanner.hidden = false;
+    this.els.tutorialStepBadge.textContent = tutorialState.badge;
+    this.els.tutorialStepTitle.textContent = tutorialState.title;
+    this.els.tutorialStepBody.textContent = tutorialState.body;
+    this.els.tutorialStepHint.textContent = tutorialState.hint;
+    this.els.btnTutorialNext.hidden = !tutorialState.allowManualNext;
+    this.els.btnTutorialNext.textContent = tutorialState.nextLabel || 'Next →';
+  }
+
+  animateHowTo(dt, reducedMotion = false) {
+    if (
+      this.els.app.dataset.gameState === GAME_STATES.MENU &&
+      this.menuView === MENU_VIEWS.HOWTO
+    ) {
+      this.howtoShowcase?.updateAndRender(dt, reducedMotion);
+    }
   }
 
   updateHud({
@@ -610,6 +692,7 @@ export class UIController {
       this._scoreAnimFrame = null;
     }
     this._toastTimer = null;
+    this.howtoShowcase?.destroy();
     this._abortController.abort();
   }
 }

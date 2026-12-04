@@ -394,11 +394,12 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     const meetsDcThreshold = circuit.currentPercent >= minDcPct;
 
     if (meetsDcThreshold) {
+      const targetFlow = obj.targetFlowSeconds || level.targetFlowSeconds;
       const flowGain = dt * (0.45 + 0.55 * circuit.currentRatio);
-      stateManager.flowProgressSeconds = Math.min(
-        obj.targetFlowSeconds || level.targetFlowSeconds,
-        stateManager.flowProgressSeconds + flowGain
-      );
+      const nextProgress = Math.min(targetFlow, stateManager.flowProgressSeconds + flowGain);
+      stateManager.flowProgressSeconds = stateManager.tutorialHoldSync
+        ? Math.min(targetFlow * 0.5, nextProgress)
+        : nextProgress;
     }
 
     stateManager.scoreRemainder += dt * SIM_CONFIG.FLOW_SCORE_PER_SEC * circuit.currentRatio;

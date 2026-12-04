@@ -78,6 +78,20 @@
       <div class="stage-frame" id="stage-frame">
         <canvas id="game-canvas" aria-label="Marimba Commutator amphitheater playfield"></canvas>
         <div class="stage-toast" id="stage-toast" aria-live="polite"></div>
+
+        <!-- Guided First-Level Tutorial Banner -->
+        <aside class="tutorial-banner" id="tutorial-banner" aria-live="polite" hidden>
+          <div class="tutorial-banner__head">
+            <span class="badge badge--brass" id="tutorial-step-badge">STEP 1 / 5</span>
+            <h3 class="tutorial-banner__title" id="tutorial-step-title">Objective &amp; Charge Nodes</h3>
+          </div>
+          <p class="tutorial-banner__body" id="tutorial-step-body"></p>
+          <p class="tutorial-banner__hint" id="tutorial-step-hint"></p>
+          <div class="tutorial-banner__actions">
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-tutorial-skip">Skip Tutorial</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-tutorial-next" hidden>Next →</button>
+          </div>
+        </aside>
       </div>
 
       <!-- MAIN MENU OVERLAY (Home, Level Select, Settings, How to Play) -->
@@ -119,8 +133,9 @@
                 Play — <span id="menu-play-stage-name">Stage 1: Overture Hall</span>
               </button>
               <button type="button" class="btn btn--secondary" id="btn-menu-levels">Level Select</button>
-              <button type="button" class="btn btn--secondary" id="btn-menu-settings">Settings</button>
+              <button type="button" class="btn btn--secondary" id="btn-menu-tutorial">Guided Tutorial</button>
               <button type="button" class="btn btn--secondary" id="btn-menu-howto">How to Play</button>
+              <button type="button" class="btn btn--secondary" id="btn-menu-settings">Settings</button>
             </div>
           </div>
 
@@ -217,60 +232,43 @@
             </div>
           </div>
 
-          <!-- View 4: How to Play -->
+          <!-- View 4: Interactive How to Play -->
           <div class="menu-view" id="menu-view-howto" hidden>
             <div class="subview-head">
               <div>
                 <h2 class="subview-head__title">How to Play</h2>
-                <span class="subview-head__meta">Commutator Network Primer</span>
+                <span class="subview-head__meta">Interactive Commutator Primer</span>
               </div>
               <button type="button" class="btn btn--ghost btn--sm" id="btn-howto-back">← Back</button>
             </div>
 
-            <div class="howto-grid">
-              <article class="howto-card">
-                <div class="howto-card__head">
-                  <span class="howto-card__icon">⟳</span>
-                  <h3 class="howto-card__title">Spinning Rotors</h3>
-                </div>
-                <p class="howto-card__body">
-                  Each marimba pitch rotor carries positive (+) and negative (−) contacts. Tap or click a rotor to index its commutator angle.
-                </p>
-              </article>
+            <div class="howto-tabs" id="howto-tabs" role="tablist" aria-label="How to Play topics">
+              <button type="button" class="howto-tab is-active" role="tab" aria-selected="true" data-topic="flow">1. Objective</button>
+              <button type="button" class="howto-tab" role="tab" aria-selected="false" data-topic="mallet">2. Mallet Switch</button>
+              <button type="button" class="howto-tab" role="tab" aria-selected="false" data-topic="timing">3. Rotors &amp; Dampeners</button>
+              <button type="button" class="howto-tab" role="tab" aria-selected="false" data-topic="collisions">4. Faults &amp; Penalties</button>
+              <button type="button" class="howto-tab" role="tab" aria-selected="false" data-topic="controls">5. Controls</button>
+            </div>
 
-              <article class="howto-card">
-                <div class="howto-card__head">
-                  <span class="howto-card__icon">±</span>
-                  <h3 class="howto-card__title">Isolate Identical Charges</h3>
-                </div>
-                <p class="howto-card__body">
-                  Never let two positive (+) or two negative (−) nodes occupy the same rail at once, or the bus shorts out.
-                </p>
-              </article>
+            <div class="howto-demo-box">
+              <canvas id="howto-demo-canvas" width="580" height="196" aria-label="Interactive gameplay demonstration"></canvas>
+              <div class="howto-demo-caption" id="howto-demo-caption">
+                Live circuit demo — opposite charges power conductive cyan rails without shorting.
+              </div>
+            </div>
 
-              <article class="howto-card">
-                <div class="howto-card__head">
-                  <span class="howto-card__icon">▮</span>
-                  <h3 class="howto-card__title">Acoustic Dampeners</h3>
-                </div>
-                <p class="howto-card__body">
-                  Violet dampener pads sweep across the rails. Time your rotor adjustments between passes to keep resonance intact.
-                </p>
-              </article>
+            <p class="howto-summary" id="howto-topic-summary">
+              Keep DC current flowing cleanly between Positive (+) and Negative (−) nodes until Stage Sync reaches 100%.
+            </p>
 
-              <article class="howto-card">
-                <div class="howto-card__head">
-                  <span class="howto-card__icon">⚡</span>
-                  <h3 class="howto-card__title">Sustain DC Flow</h3>
-                </div>
-                <p class="howto-card__body">
-                  Keep continuous DC pulses traveling across energized rails until the stage harmony meter reaches 100%.
-                </p>
-              </article>
+            <div class="howto-controls-strip" aria-label="Quick input summary">
+              <div class="howto-control-chip"><strong>Mouse:</strong> Click node → green ring or mallet bar</div>
+              <div class="howto-control-chip"><strong>Touch:</strong> Tap node or swipe toward next rail</div>
+              <div class="howto-control-chip"><strong>Keyboard:</strong> Tab/1–8 select • Arrows/WASD switch • Space/R/M</div>
             </div>
 
             <div class="panel__footer">
-              <span class="level-preview-bar__text">Shortcuts: Space (Pause) • R (Restart) • M (Sound)</span>
+              <button type="button" class="btn btn--secondary btn--sm" id="btn-howto-tutorial">Start Guided Tutorial</button>
               <button type="button" class="btn btn--primary btn--sm" id="btn-howto-play">Play Stage</button>
             </div>
           </div>

@@ -21,6 +21,9 @@ function bootstrap() {
   const ui = new UIController({
     onSelectLevel: (levelId) => engine.selectLevel(levelId),
     onStartGame: () => engine.startLevel(),
+    onStartTutorial: () => engine.startTutorial(),
+    onAdvanceTutorial: () => engine.advanceTutorial(),
+    onSkipTutorial: () => engine.skipTutorial(),
     onPauseToggle: () => engine.togglePause(),
     onResume: () => engine.resume(),
     onRestart: () => engine.restartLevel(),
@@ -53,6 +56,8 @@ function bootstrap() {
     audio,
     onStateChange: (snapshot) => ui.syncState(snapshot),
     onHudUpdate: (hudData) => ui.updateHud(hudData),
+    onTutorialUpdate: (tutorialState) => ui.updateTutorialBanner(tutorialState),
+    onAnimate: (dt, reducedMotion) => ui.animateHowTo(dt, reducedMotion),
     onToast: (message, isAlert) => ui.showToast(message, isAlert),
   });
 
