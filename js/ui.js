@@ -334,6 +334,8 @@ export class UIController {
     maxLives = 3,
     timerSeconds = 0,
     anyRotorDampened = false,
+    anyDampenerActive = false,
+    anyDampenerTelegraphing = false,
     totalLevels = 8,
   }) {
     if (!level) return;
@@ -370,14 +372,19 @@ export class UIController {
     this.els.hudLivesPips.setAttribute('aria-label', `${lives} of ${maxLives} lives`);
 
     this.els.statusDampenerDot.classList.toggle('is-fault', isFault);
-    this.els.statusDampenerDot.classList.toggle('is-active', !isFault && Boolean(anyRotorDampened));
+    this.els.statusDampenerDot.classList.toggle(
+      'is-active',
+      !isFault && (Boolean(anyRotorDampened) || Boolean(anyDampenerActive))
+    );
 
     if (circuitStatus === 'SHORT') {
       this.els.statusDampenerText.textContent = 'Short Circuit Fault!';
     } else if (circuitStatus === 'OPEN') {
       this.els.statusDampenerText.textContent = 'Circuit Broken (0% DC)';
-    } else if (anyRotorDampened) {
-      this.els.statusDampenerText.textContent = `Dampener Active · ${connectedNodes}/${totalNodes} Nodes`;
+    } else if (anyRotorDampened || anyDampenerActive) {
+      this.els.statusDampenerText.textContent = `Dampener Clamped · ${connectedNodes}/${totalNodes} Nodes`;
+    } else if (anyDampenerTelegraphing) {
+      this.els.statusDampenerText.textContent = `Dampener Arming · Clutch Window!`;
     } else if (circuitStatus === 'PARTIAL') {
       this.els.statusDampenerText.textContent = `Partial DC (${connectedNodes}/${totalNodes} Nodes)`;
     } else {

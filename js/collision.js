@@ -181,45 +181,106 @@ export function updateRotorRailIntersections(rotors, renderedConnections) {
 }
 
 /**
- * Update acoustic dampener sweep positions and flag overlapping nodes/junctions.
+ * Update acoustic dampener sweep positions, off-beat activation phases
+ * (IDLE -> TELEGRAPHING -> ACTIVE) synchronized to the rotor beat clock,
+ * and flag overlapping nodes.
  */
-export function updateDampenerCollisions(levelRuntime, elapsedSeconds) {
+export function updateDampenerCollisions(levelRuntime, beatClockSeconds) {
   const junctionMap = new Map(levelRuntime.junctions.map((j) => [j.id, j]));
 
   for (const node of levelRuntime.nodes) {
     node.isDampened = false;
+    node.isDampenerTelegraphing = false;
   }
 
+  let anyNodeDampened = false;
   let anyActive = false;
+  let anyTelegraphing = false;
 
   for (const damp of levelRuntime.dampeners) {
     const mid = (damp.xMin + damp.xMax) * 0.5;
     const amp = (damp.xMax - damp.xMin) * 0.5;
-    damp.currentX = mid + Math.sin(elapsedSeconds * damp.sweepSpeed + damp.phaseOffset) * amp;
+    damp.currentX = mid + Math.sin(beatClockSeconds * damp.sweepSpeed + damp.phaseOffset) * amp;
+
+    const cycle = Math.max(0.5, damp.cycleSeconds || 3.6);
+    const offset = damp.offBeatOffset || 0.5;
+    const activeRatio = damp.activeRatio || 0.24;
+    const telegraphRatio = damp.telegraphRatio || 0.22;
+
+    const u = ((((beatClockSeconds / cycle) + offset) % 1) + 1) % 1;
+    const activeThreshold = 1 - activeRatio;
+    const telegraphThreshold = Math.max(0, activeThreshold - telegraphRatio);
+
+    if (u >= activeThreshold) {
+      damp.phase = 'ACTIVE';
+      damp.isActive = true;
+      damp.isTelegraphing = false;
+      damp.telegraphProgress = 1;
+      damp.activeProgress = (u - activeThreshold) / Math.max(0.01, 1 - activeThreshold);
+      anyActive = true;
+    } else if (u >= telegraphThreshold) {
+      damp.phase = 'TELEGRAPHING';
+      damp.isActive = false;
+      damp.isTelegraphing = true;
+      damp.telegraphProgress =
+        (u - telegraphThreshold) / Math.max(0.01, activeThreshold - telegraphThreshold);
+      damp.activeProgress = 0;
+      anyTelegraphing = true;
+    } else {
+      damp.phase = 'IDLE';
+      damp.isActive = false;
+      damp.isTelegraphing = false;
+      damp.telegraphProgress = 0;
+      damp.activeProgress = 0;
+    }
 
     for (const node of levelRuntime.nodes) {
       const j = junctionMap.get(node.junctionId);
       if (!j) continue;
       if (!damp.railIds.includes(j.hId)) continue;
 
-      if (Math.abs(node.x - damp.currentX) <= damp.width * 0.5 + 14) {
-        node.isDampened = true;
-        anyActive = true;
+      if (Math.abs(node.x - damp.currentX) <= damp.width * 0.5 + 16) {
+        if (damp.isActive) {
+          node.isDampened = true;
+          anyNodeDampened = true;
+        } else if (damp.isTelegraphing) {
+          node.isDampenerTelegraphing = true;
+        }
       }
     }
   }
 
-  return anyActive;
+  return {
+    anyNodeDampened,
+    anyActive,
+    anyTelegraphing,
+  };
 }
 
 /**
- * Check whether a target junction is currently covered by an acoustic dampener.
+ * Check whether a target junction is currently clamped by an ACTIVE acoustic dampener.
  */
 export function isJunctionDampened(junction, dampeners) {
   if (!junction || !dampeners) return false;
   for (const damp of dampeners) {
+    if (!damp.isActive) continue;
     if (!damp.railIds.includes(junction.hId)) continue;
-    if (Math.abs(junction.x - damp.currentX) <= damp.width * 0.5 + 12) {
+    if (Math.abs(junction.x - damp.currentX) <= damp.width * 0.5 + 14) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Check whether a target junction is inside a TELEGRAPHING dampener window (clutch timing).
+ */
+export function isJunctionTelegraphing(junction, dampeners) {
+  if (!junction || !dampeners) return false;
+  for (const damp of dampeners) {
+    if (!damp.isTelegraphing) continue;
+    if (!damp.railIds.includes(junction.hId)) continue;
+    if (Math.abs(junction.x - damp.currentX) <= damp.width * 0.5 + 14) {
       return true;
     }
   }

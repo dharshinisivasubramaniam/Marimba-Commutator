@@ -34,16 +34,19 @@ export class GameStateManager {
     this.flowPercent = 0;
     this.stageSyncPercent = 0;
     this.circuitStatus = CIRCUIT_STATUS.FLOWING;
-    this.connectedNodes = level.nodes.length;
-    this.totalNodes = level.nodes.length;
+    this.connectedNodes = 0;
+    this.totalNodes = 0;
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = 10;
     this.rotorRpm = 0;
     this.rotorSpeedMultiplier = 1.0;
     this.stageTimerSeconds = 0;
     this.ambientSeconds = 0;
+    this.beatClockSeconds = 0;
     this.comboStreak = 0;
     this.anyRotorDampened = false;
+    this.anyDampenerActive = false;
+    this.anyDampenerTelegraphing = false;
     this.activeFault = null;
     this.faultReason = '';
     this.reducedMotion = false;
@@ -83,8 +86,11 @@ export class GameStateManager {
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = level.targetFlowSeconds;
     this.stageTimerSeconds = 0;
+    this.beatClockSeconds = 0;
     this.comboStreak = 0;
     this.anyRotorDampened = false;
+    this.anyDampenerActive = false;
+    this.anyDampenerTelegraphing = false;
     this.activeFault = null;
     this.faultReason = '';
   }
@@ -127,6 +133,8 @@ export class GameStateManager {
       rotorSpeedMultiplier: this.rotorSpeedMultiplier,
       timerSeconds: this.stageTimerSeconds,
       anyRotorDampened: this.anyRotorDampened,
+      anyDampenerActive: this.anyDampenerActive,
+      anyDampenerTelegraphing: this.anyDampenerTelegraphing,
       faultReason: this.faultReason,
       totalLevels: LEVELS.length,
     };

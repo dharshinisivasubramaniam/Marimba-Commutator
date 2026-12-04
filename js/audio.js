@@ -83,6 +83,24 @@ export class AudioManager {
   }
 
   /**
+   * Play a bright harmonic double-chime for clutch off-beat timing rewards.
+   */
+  playTimingBonus(freqHz = 392.0) {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    this.playMalletHit(freqHz);
+    const timerId = setTimeout(() => {
+      this._pendingTimers.delete(timerId);
+      if (!this.muted) {
+        this.playMalletHit(freqHz * 1.5);
+      }
+    }, 65);
+    this._pendingTimers.add(timerId);
+  }
+
+  /**
    * Play a muffled percussive thud when adjusting inside an acoustic dampener.
    */
   playDampenedThud() {

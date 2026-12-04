@@ -345,9 +345,16 @@ export class Renderer {
       const maxY = Math.max(...ys) + 34;
       const height = maxY - minY;
       const x = damp.currentX - damp.width * 0.5;
+      const isTele = Boolean(damp.isTelegraphing);
+      const isAct = Boolean(damp.isActive);
 
+      // Horizontal sweep guide track
       ctx.save();
-      ctx.strokeStyle = 'rgba(139, 122, 232, 0.22)';
+      ctx.strokeStyle = isAct
+        ? 'rgba(139, 122, 232, 0.45)'
+        : isTele
+          ? 'rgba(234, 179, 84, 0.36)'
+          : 'rgba(139, 122, 232, 0.18)';
       ctx.setLineDash([6, 8]);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -356,22 +363,66 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
 
+      // Dampener housing styled by IDLE / TELEGRAPHING / ACTIVE phase
       ctx.save();
-      ctx.fillStyle = PALETTE.dampenerGlow;
-      ctx.strokeStyle = PALETTE.dampenerBody;
-      ctx.lineWidth = 2;
+      if (isAct) {
+        ctx.fillStyle = 'rgba(139, 122, 232, 0.44)';
+        ctx.strokeStyle = '#b4a6ff';
+        ctx.lineWidth = 3;
+      } else if (isTele) {
+        const pulse = 0.18 + damp.telegraphProgress * 0.22;
+        ctx.fillStyle = `rgba(234, 179, 84, ${pulse.toFixed(3)})`;
+        ctx.strokeStyle = PALETTE.chargePos;
+        ctx.lineWidth = 2.5;
+      } else {
+        ctx.fillStyle = 'rgba(100, 84, 214, 0.12)';
+        ctx.strokeStyle = 'rgba(139, 122, 232, 0.42)';
+        ctx.lineWidth = 1.5;
+      }
+
       this._roundRect(ctx, x, minY, damp.width, height, 14);
       ctx.fill();
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(245, 240, 230, 0.22)';
-      ctx.lineWidth = 1.5;
-      for (let ry = minY + 18; ry < maxY - 12; ry += 16) {
+      // Acoustic louver slats (narrowing/closing during telegraphing, sealed when active)
+      ctx.strokeStyle = isAct
+        ? 'rgba(245, 240, 230, 0.48)'
+        : isTele
+          ? 'rgba(255, 208, 123, 0.48)'
+          : 'rgba(245, 240, 230, 0.16)';
+      ctx.lineWidth = isAct ? 2.5 : 1.5;
+      const inset = isAct ? 10 : isTele ? 14 - damp.telegraphProgress * 3 : 16;
+      for (let ry = minY + 26; ry < maxY - 12; ry += 16) {
         ctx.beginPath();
-        ctx.moveTo(x + 12, ry);
-        ctx.lineTo(x + damp.width - 12, ry);
+        ctx.moveTo(x + inset, ry);
+        ctx.lineTo(x + damp.width - inset, ry);
         ctx.stroke();
       }
+
+      // Pre-activation countdown / active seal bar & label at top of dampener
+      const barW = damp.width - 20;
+      const barX = x + 10;
+      const barY = minY + 8;
+      ctx.fillStyle = 'rgba(11, 14, 20, 0.65)';
+      this._roundRect(ctx, barX, barY, barW, 5, 3);
+      ctx.fill();
+
+      if (isTele) {
+        ctx.fillStyle = PALETTE.chargePos;
+        this._roundRect(ctx, barX, barY, Math.max(4, barW * damp.telegraphProgress), 5, 3);
+        ctx.fill();
+      } else if (isAct) {
+        ctx.fillStyle = '#c4b8ff';
+        this._roundRect(ctx, barX, barY, Math.max(4, barW * (1 - damp.activeProgress)), 5, 3);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = isAct ? '#efeaff' : isTele ? '#ffd07b' : 'rgba(173, 182, 200, 0.72)';
+      ctx.font = '700 9px "Cascadia Mono", ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(isAct ? 'DAMPED' : isTele ? 'ARMING' : 'OPEN', damp.currentX, minY - 3);
+
       ctx.restore();
     }
   }
@@ -569,8 +620,14 @@ export class Renderer {
       }
 
       if (node.isDampened) {
-        ctx.strokeStyle = PALETTE.dampenerBody;
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#b4a6ff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 29, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (node.isDampenerTelegraphing) {
+        ctx.strokeStyle = PALETTE.chargePos;
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, 29, 0, Math.PI * 2);
         ctx.stroke();
@@ -684,15 +741,25 @@ export class Renderer {
 
       ctx.save();
       ctx.strokeStyle =
-        fx.kind === 'success'
-          ? `rgba(82, 209, 138, ${alpha.toFixed(3)})`
-          : fx.kind === 'select'
-            ? `rgba(234, 179, 84, ${alpha.toFixed(3)})`
-            : `rgba(239, 100, 97, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = fx.kind === 'fail' ? 3 : 2.5;
+        fx.kind === 'bonus'
+          ? `rgba(255, 208, 123, ${alpha.toFixed(3)})`
+          : fx.kind === 'success'
+            ? `rgba(82, 209, 138, ${alpha.toFixed(3)})`
+            : fx.kind === 'select'
+              ? `rgba(234, 179, 84, ${alpha.toFixed(3)})`
+              : `rgba(239, 100, 97, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = fx.kind === 'fail' || fx.kind === 'bonus' ? 3 : 2.5;
       ctx.beginPath();
       ctx.arc(fx.x, fx.y, radius, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (fx.kind === 'bonus') {
+        ctx.strokeStyle = `rgba(82, 209, 138, ${(alpha * 0.9).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, Math.max(8, radius * 0.68), 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (fx.kind === 'fail') {
         ctx.strokeStyle = `rgba(239, 100, 97, ${(alpha * 0.85).toFixed(3)})`;

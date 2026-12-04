@@ -82,7 +82,7 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1'], xMin: 270, xMax: 930, sweepSpeed: 0.42, phaseOffset: 0.2, width: 82 },
+      { id: 'damp-1', railIds: ['h1'], xMin: 270, xMax: 930, sweepSpeed: 0.42, phaseOffset: 0.2, width: 82, cycleSeconds: 4.4, offBeatOffset: 0.5, telegraphRatio: 0.25, activeRatio: 0.22 },
     ],
   },
   {
@@ -126,7 +126,7 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 260, xMax: 940, sweepSpeed: 0.55, phaseOffset: 1.1, width: 84 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 260, xMax: 940, sweepSpeed: 0.55, phaseOffset: 1.1, width: 84, cycleSeconds: 4.0, offBeatOffset: 0.5, telegraphRatio: 0.24, activeRatio: 0.24 },
     ],
   },
   {
@@ -189,8 +189,8 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1'], xMin: 260, xMax: 940, sweepSpeed: 0.65, phaseOffset: 0, width: 84 },
-      { id: 'damp-2', railIds: ['h3'], xMin: 260, xMax: 940, sweepSpeed: 0.65, phaseOffset: Math.PI, width: 84 },
+      { id: 'damp-1', railIds: ['h1'], xMin: 260, xMax: 940, sweepSpeed: 0.65, phaseOffset: 0, width: 84, cycleSeconds: 3.8, offBeatOffset: 0.25, telegraphRatio: 0.24, activeRatio: 0.24 },
+      { id: 'damp-2', railIds: ['h3'], xMin: 260, xMax: 940, sweepSpeed: 0.65, phaseOffset: Math.PI, width: 84, cycleSeconds: 3.8, offBeatOffset: 0.75, telegraphRatio: 0.24, activeRatio: 0.24 },
     ],
   },
   {
@@ -255,8 +255,8 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 220, xMax: 980, sweepSpeed: 0.78, phaseOffset: 0.4, width: 88 },
-      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 220, xMax: 980, sweepSpeed: 0.78, phaseOffset: 2.7, width: 88 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 220, xMax: 980, sweepSpeed: 0.78, phaseOffset: 0.4, width: 88, cycleSeconds: 3.6, offBeatOffset: 0.35, telegraphRatio: 0.23, activeRatio: 0.25 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 220, xMax: 980, sweepSpeed: 0.78, phaseOffset: 2.7, width: 88, cycleSeconds: 3.6, offBeatOffset: 0.85, telegraphRatio: 0.23, activeRatio: 0.25 },
     ],
   },
   {
@@ -335,8 +335,8 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 210, xMax: 990, sweepSpeed: 0.92, phaseOffset: 0.1, width: 90 },
-      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 210, xMax: 990, sweepSpeed: 1.02, phaseOffset: 2.0, width: 90 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 210, xMax: 990, sweepSpeed: 0.92, phaseOffset: 0.1, width: 90, cycleSeconds: 3.3, offBeatOffset: 0.3, telegraphRatio: 0.22, activeRatio: 0.26 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 210, xMax: 990, sweepSpeed: 1.02, phaseOffset: 2.0, width: 90, cycleSeconds: 3.3, offBeatOffset: 0.8, telegraphRatio: 0.22, activeRatio: 0.26 },
     ],
   },
   {
@@ -417,8 +417,8 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 205, xMax: 995, sweepSpeed: 1.05, phaseOffset: 0.5, width: 92 },
-      { id: 'damp-2', railIds: ['h3', 'h4'], xMin: 205, xMax: 995, sweepSpeed: 1.12, phaseOffset: 2.6, width: 92 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 205, xMax: 995, sweepSpeed: 1.05, phaseOffset: 0.5, width: 92, cycleSeconds: 3.1, offBeatOffset: 0.25, telegraphRatio: 0.22, activeRatio: 0.27 },
+      { id: 'damp-2', railIds: ['h3', 'h4'], xMin: 205, xMax: 995, sweepSpeed: 1.12, phaseOffset: 2.6, width: 92, cycleSeconds: 3.1, offBeatOffset: 0.75, telegraphRatio: 0.22, activeRatio: 0.27 },
     ],
   },
   {
@@ -500,9 +500,9 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 190, xMax: 1010, sweepSpeed: 1.15, phaseOffset: 0.2, width: 92 },
-      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 190, xMax: 1010, sweepSpeed: 1.25, phaseOffset: 2.1, width: 92 },
-      { id: 'damp-3', railIds: ['h3', 'h4'], xMin: 190, xMax: 1010, sweepSpeed: 1.08, phaseOffset: 4.2, width: 92 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 190, xMax: 1010, sweepSpeed: 1.15, phaseOffset: 0.2, width: 92, cycleSeconds: 2.9, offBeatOffset: 0.2, telegraphRatio: 0.21, activeRatio: 0.27 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 190, xMax: 1010, sweepSpeed: 1.25, phaseOffset: 2.1, width: 92, cycleSeconds: 2.9, offBeatOffset: 0.55, telegraphRatio: 0.21, activeRatio: 0.27 },
+      { id: 'damp-3', railIds: ['h3', 'h4'], xMin: 190, xMax: 1010, sweepSpeed: 1.08, phaseOffset: 4.2, width: 92, cycleSeconds: 2.9, offBeatOffset: 0.85, telegraphRatio: 0.21, activeRatio: 0.27 },
     ],
   },
   {
@@ -599,9 +599,9 @@ export const LEVELS = Object.freeze([
       },
     ],
     dampeners: [
-      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 185, xMax: 1015, sweepSpeed: 1.28, phaseOffset: 0, width: 94 },
-      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 185, xMax: 1015, sweepSpeed: 1.38, phaseOffset: 2.1, width: 94 },
-      { id: 'damp-3', railIds: ['h3', 'h4'], xMin: 185, xMax: 1015, sweepSpeed: 1.22, phaseOffset: 4.3, width: 94 },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 185, xMax: 1015, sweepSpeed: 1.28, phaseOffset: 0, width: 94, cycleSeconds: 2.7, offBeatOffset: 0.15, telegraphRatio: 0.2, activeRatio: 0.28 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 185, xMax: 1015, sweepSpeed: 1.38, phaseOffset: 2.1, width: 94, cycleSeconds: 2.7, offBeatOffset: 0.5, telegraphRatio: 0.2, activeRatio: 0.28 },
+      { id: 'damp-3', railIds: ['h3', 'h4'], xMin: 185, xMax: 1015, sweepSpeed: 1.22, phaseOffset: 4.3, width: 94, cycleSeconds: 2.7, offBeatOffset: 0.82, telegraphRatio: 0.2, activeRatio: 0.28 },
     ],
   },
 ]);
@@ -702,6 +702,11 @@ export function createLevelRuntime(levelId) {
     dampeners: blueprint.dampeners.map((d) => ({
       ...d,
       currentX: (d.xMin + d.xMax) * 0.5,
+      phase: 'IDLE',
+      isTelegraphing: false,
+      isActive: false,
+      telegraphProgress: 0,
+      activeProgress: 0,
     })),
   };
 }

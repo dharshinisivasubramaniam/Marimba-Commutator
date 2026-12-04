@@ -3,6 +3,7 @@ import {
   checkNodeRotorCollision,
   isEdgeCutByRotor,
   isJunctionDampened,
+  isJunctionTelegraphing,
   isTransitionBlockedByRotor,
   updateDampenerCollisions,
 } from './collision.js';
@@ -72,10 +73,14 @@ function applyCircuitStateToManager(stateManager, circuit) {
 export function stepMenuPhysics(stateManager, level, dt) {
   const rate = stateManager.reducedMotion ? 0.25 : 0.65;
   stateManager.ambientSeconds += dt * rate;
+  stateManager.beatClockSeconds += dt * rate * stateManager.rotorSpeedMultiplier;
 
   updateRotors(level, stateManager.ambientSeconds, stateManager.rotorSpeedMultiplier, dt * rate);
 
-  stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
+  const dampState = updateDampenerCollisions(level, stateManager.beatClockSeconds);
+  stateManager.anyRotorDampened = dampState.anyNodeDampened;
+  stateManager.anyDampenerActive = dampState.anyActive;
+  stateManager.anyDampenerTelegraphing = dampState.anyTelegraphing;
   const fault = evaluateRailOccupancy(level);
   const circuit = solveCircuitFlow(level, fault, (ja, jb) =>
     isEdgeCutByRotor(ja, jb, level.rotors)
@@ -88,6 +93,7 @@ export function stepMenuPhysics(stateManager, level, dt) {
 export function stepPlayingPhysics(stateManager, level, dt) {
   stateManager.ambientSeconds += dt;
   stateManager.stageTimerSeconds += dt;
+  stateManager.beatClockSeconds += dt * stateManager.rotorSpeedMultiplier;
 
   // 1. Update rotor angular physics
   updateRotors(level, stateManager.ambientSeconds, stateManager.rotorSpeedMultiplier, dt);
@@ -175,8 +181,11 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
   }
 
-  // 3. Sweep dampeners & run state-based electrical circuit solver
-  stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
+  // 3. Sweep dampeners (synchronized to rotor beat clock) & run circuit solver
+  const dampState = updateDampenerCollisions(level, stateManager.beatClockSeconds);
+  stateManager.anyRotorDampened = dampState.anyNodeDampened;
+  stateManager.anyDampenerActive = dampState.anyActive;
+  stateManager.anyDampenerTelegraphing = dampState.anyTelegraphing;
   const fault = evaluateRailOccupancy(level);
   stateManager.activeFault = fault.primaryFault;
 
@@ -321,19 +330,52 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
     return { valid: false, reason: 'Invalid rail junction.' };
   }
 
+  const targetDampened = isJunctionDampened(targetJunction, level.dampeners);
   const blockedByRotor = isTransitionBlockedByRotor(node, targetJunction, level.rotors);
-  const blockedByDampener = isJunctionDampened(targetJunction, level.dampeners);
   const check = validateNodeMove(
     level,
     node,
     targetJunctionId,
-    blockedByRotor || blockedByDampener
+    blockedByRotor || targetDampened
   );
 
   if (!check.valid) {
     node.rejectTimer = 0.35;
+    if (targetDampened) {
+      stateManager.comboStreak = 0;
+      stateManager.stability = Math.max(
+        0,
+        stateManager.stability - SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY * 0.6
+      );
+      if (stateManager.stability <= 0) {
+        stateManager.lives = Math.max(0, stateManager.lives - 1);
+        if (stateManager.lives <= 0) {
+          return {
+            valid: false,
+            gameOver: true,
+            reason: 'Mistimed adjustment into active dampener drained final resonance life.',
+          };
+        }
+        stateManager.stability = 100;
+        return {
+          valid: false,
+          dampened: true,
+          lifeLost: true,
+          lives: stateManager.lives,
+          reason: `Mistimed dampener entry! Lives remaining: ${stateManager.lives}`,
+        };
+      }
+      return {
+        valid: false,
+        dampened: true,
+        reason: 'Mistimed — target rail clamped by active dampener!',
+      };
+    }
     return { valid: false, reason: check.reason };
   }
+
+  const clutchWindow =
+    Boolean(node.isDampenerTelegraphing) || isJunctionTelegraphing(targetJunction, level.dampeners);
 
   node.fromJunctionId = node.junctionId;
   node.fromX = node.x;
@@ -352,7 +394,17 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   }
 
   stateManager.comboStreak += 1;
-  stateManager.score += SIM_CONFIG.ROTOR_INDEX_SCORE;
+  const rhythmBonus = SIM_CONFIG.TIMING_RHYTHM_BONUS_STEP * Math.min(4, stateManager.comboStreak);
+  const clutchBonus = clutchWindow ? SIM_CONFIG.TIMING_CLUTCH_BONUS_SCORE : 0;
+  const totalAdded = SIM_CONFIG.ROTOR_INDEX_SCORE + rhythmBonus + clutchBonus;
+  stateManager.score += totalAdded;
+
+  if (clutchWindow) {
+    stateManager.stability = Math.min(
+      100,
+      stateManager.stability + SIM_CONFIG.TIMING_CLUTCH_STABILITY_GAIN
+    );
+  }
 
   const fault = evaluateRailOccupancy(level);
   const circuit = solveCircuitFlow(level, fault, (ja, jb) =>
@@ -362,6 +414,9 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
 
   return {
     valid: true,
+    timingTier: clutchWindow ? 'CLUTCH' : 'CLEAN',
+    bonusScore: totalAdded,
+    comboStreak: stateManager.comboStreak,
     noteHz: malletBar ? malletBar.noteHz : 329.63,
     node,
     junction: targetJunction,

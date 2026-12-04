@@ -378,12 +378,18 @@ export class GameEngine {
     const outcome = attemptNodeSwitch(this.stateManager, this.level, node, targetJunctionId);
 
     if (outcome.valid) {
+      const isClutch = outcome.timingTier === 'CLUTCH';
       spawnInteractionEffect(this.level, {
         x: outcome.junction.x,
         y: outcome.junction.y,
-        kind: 'success',
+        kind: isClutch ? 'bonus' : 'success',
       });
-      this.audio.playMalletHit(outcome.noteHz);
+      if (isClutch) {
+        this.audio.playTimingBonus(outcome.noteHz);
+        this.onToast?.(`Off-Beat Clutch! +${outcome.bonusScore} pts (+Stability)`, false);
+      } else {
+        this.audio.playMalletHit(outcome.noteHz);
+      }
       this._refreshIndicators();
       this._emitHudUpdate();
       return;
