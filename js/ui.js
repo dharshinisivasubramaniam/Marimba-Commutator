@@ -95,6 +95,10 @@ export class UIController {
 
       btnSettingsBack: document.getElementById('btn-settings-back'),
       btnSettingSound: document.getElementById('btn-setting-sound'),
+      inputMusicVolume: document.getElementById('input-music-volume'),
+      valMusicVolume: document.getElementById('val-music-volume'),
+      inputSfxVolume: document.getElementById('input-sfx-volume'),
+      valSfxVolume: document.getElementById('val-sfx-volume'),
       btnSettingMotion: document.getElementById('btn-setting-motion'),
       btnSettingRotorSpeed: document.getElementById('btn-setting-rotor-speed'),
       btnSettingHints: document.getElementById('btn-setting-hints'),
@@ -158,6 +162,16 @@ export class UIController {
     this.els.btnSettingsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
     this.els.btnSettingsDone.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
     this.els.btnSettingSound.addEventListener('click', () => this.actions.onToggleMute(), opts);
+    this.els.inputMusicVolume.addEventListener('input', (e) => {
+      const pct = Number(e.target.value);
+      this.els.valMusicVolume.textContent = `${pct}%`;
+      this.actions.onMusicVolumeChange?.(pct / 100);
+    }, opts);
+    this.els.inputSfxVolume.addEventListener('input', (e) => {
+      const pct = Number(e.target.value);
+      this.els.valSfxVolume.textContent = `${pct}%`;
+      this.actions.onSfxVolumeChange?.(pct / 100);
+    }, opts);
     this.els.btnSettingMotion.addEventListener('click', () => {
       this.preferences.reducedMotion = !this.preferences.reducedMotion;
       this.els.app.classList.toggle('is-reduced-motion', this.preferences.reducedMotion);
@@ -191,6 +205,9 @@ export class UIController {
       this.actions.onReducedMotionChange?.(false);
       this.actions.onResetRotorSpeed?.();
       this.els.btnSettingRotorSpeed.textContent = '1.0×';
+      this.actions.onMusicVolumeChange?.(0.65);
+      this.actions.onSfxVolumeChange?.(0.85);
+      this.syncAudioPrefs({ muted: false, musicVolume: 0.65, sfxVolume: 0.85 });
       this.actions.onSetMuted?.(false);
       this.showToast('Preferences reset to defaults');
     }, opts);
@@ -560,6 +577,16 @@ export class UIController {
     this.els.btnMuteIcon.textContent = muted ? '✕' : '♪';
     this.els.btnMuteLabel.textContent = muted ? 'Muted' : 'Sound';
     this._syncToggleButton(this.els.btnSettingSound, !muted);
+  }
+
+  syncAudioPrefs({ muted, musicVolume, sfxVolume }) {
+    this.updateMuteState(Boolean(muted));
+    const mPct = Math.round((musicVolume ?? 0.65) * 100);
+    const sPct = Math.round((sfxVolume ?? 0.85) * 100);
+    this.els.inputMusicVolume.value = String(mPct);
+    this.els.valMusicVolume.textContent = `${mPct}%`;
+    this.els.inputSfxVolume.value = String(sPct);
+    this.els.valSfxVolume.textContent = `${sPct}%`;
   }
 
   showToast(message, isAlert = false) {

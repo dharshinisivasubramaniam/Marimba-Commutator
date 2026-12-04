@@ -34,6 +34,14 @@ function bootstrap() {
       const next = audio.setMuted(muted);
       ui.updateMuteState(next);
     },
+    onMusicVolumeChange: (vol) => {
+      audio.unlock();
+      audio.setMusicVolume(vol);
+    },
+    onSfxVolumeChange: (vol) => {
+      audio.unlock();
+      audio.setSfxVolume(vol);
+    },
     onToggleMute: () => {
       const muted = audio.toggleMute();
       ui.updateMuteState(muted);
@@ -61,7 +69,7 @@ function bootstrap() {
   });
 
   engine.attachInput(input);
-  ui.updateMuteState(audio.isMuted());
+  ui.syncAudioPrefs(audio.getPreferences());
   engine.start();
 
   window.addEventListener(

@@ -821,6 +821,26 @@ button:focus-visible {
   color: var(--accent-cyan-bright);
 }
 
+.volume-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.range-slider {
+  width: 112px;
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
+}
+
+.volume-control__val {
+  min-width: 38px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
+
 /* How To Play Grid */
 .howto-grid {
   display: grid;

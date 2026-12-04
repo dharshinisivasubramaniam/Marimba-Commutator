@@ -132,6 +132,7 @@ export class GameEngine {
       this.onToast?.('Stage locked — complete previous stage first.', true);
       return false;
     }
+    this.audio.unlock();
     this.stateManager.selectLevel(levelId);
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetForLevel(this.level);
@@ -275,7 +276,7 @@ export class GameEngine {
     const target = nodes[nextIdx];
     this.level.selectedNodeId = target.id;
     spawnInteractionEffect(this.level, { x: target.x, y: target.y, kind: 'select' });
-    this.audio.playMalletHit(293.66);
+    this.audio.playNodeSelect(293.66);
     this._refreshIndicators();
   }
 
@@ -285,7 +286,7 @@ export class GameEngine {
     const target = this.level.nodes[index];
     this.level.selectedNodeId = target.id;
     spawnInteractionEffect(this.level, { x: target.x, y: target.y, kind: 'select' });
-    this.audio.playMalletHit(293.66);
+    this.audio.playNodeSelect(293.66);
     this._refreshIndicators();
   }
 
@@ -353,7 +354,7 @@ export class GameEngine {
         });
         const j = this.level.junctions.find((jn) => jn.id === tappedNode.junctionId);
         const mallet = j ? this.level.malletBars.find((b) => b.vRailId === j.vId) : null;
-        this.audio.playMalletHit((mallet?.noteHz || 329.63) * 0.75);
+        this.audio.playNodeSelect(mallet?.noteHz || 329.63);
       }
       this._refreshIndicators();
       return;
@@ -412,7 +413,7 @@ export class GameEngine {
         this.audio.playTimingBonus(outcome.noteHz);
         this.onToast?.(`Off-Beat Clutch! +${outcome.bonusScore} pts (+Stability)`, false);
       } else {
-        this.audio.playMalletHit(outcome.noteHz);
+        this.audio.playNodeSwitch(outcome.noteHz);
         if (!outcome.rewardSuppressed && outcome.comboStreak >= 2) {
           this.onToast?.(`Combo ×${outcome.comboStreak}! +${outcome.bonusScore} pts`, false);
         }
@@ -436,8 +437,10 @@ export class GameEngine {
 
     if (outcome.lifeLost) {
       this.audio.playFaultAlert();
-    } else {
+    } else if (outcome.dampened) {
       this.audio.playDampenedThud();
+    } else {
+      this.audio.playInvalidAdjustment();
     }
 
     this.onToast?.(outcome.reason, true);
@@ -463,20 +466,31 @@ export class GameEngine {
 
     if (state === GAME_STATES.MENU) {
       stepMenuPhysics(this.stateManager, this.level, dt);
+      this.audio.updateContinuousAudio(dt, { state });
       return;
     }
 
     if (state === GAME_STATES.LEVEL_COMPLETE || state === GAME_STATES.GAME_OVER) {
       this.stateManager.ambientSeconds += dt * 0.45;
       tickVisualEffects(this.level, dt);
+      this.audio.updateContinuousAudio(dt, { state });
       return;
     }
 
     if (state !== GAME_STATES.PLAYING) {
+      this.audio.updateContinuousAudio(dt, { state });
       return;
     }
 
     const outcome = stepPlayingPhysics(this.stateManager, this.level, dt);
+    this.audio.updateContinuousAudio(dt, {
+      state,
+      rotorRpm: this.stateManager.rotorRpm,
+      rotorSpeedMultiplier: this.stateManager.rotorSpeedMultiplier,
+      flowPercent: this.stateManager.flowPercent,
+      anyDampenerActive: this.stateManager.anyDampenerActive,
+      anyDampenerTelegraphing: this.stateManager.anyDampenerTelegraphing,
+    });
 
     if (outcome.event === 'LEVEL_COMPLETE') {
       this._completeLevel();
@@ -600,7 +614,7 @@ export class GameEngine {
 
     const prevUnlocked = this.stateManager.unlockedLevelId;
     this.stateManager.markLevelCompleted(this.level.id);
-    this.audio.playStageComplete();
+    this.audio.playStageComplete(this.level.id >= LEVELS.length);
     this.renderer.canvas.style.cursor = 'default';
 
     // Spawn celebratory resonance ripples across all active nodes
@@ -622,7 +636,7 @@ export class GameEngine {
       return;
     }
     this.stateManager.faultReason = reason;
-    this.audio.playFaultAlert();
+    this.audio.playGameOver();
     this.renderer.canvas.style.cursor = 'default';
     this.stateManager.setState(GAME_STATES.GAME_OVER);
     this.stateManager.notify(this.level);

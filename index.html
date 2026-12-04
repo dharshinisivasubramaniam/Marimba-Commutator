@@ -147,7 +147,7 @@
             <div class="subview-head">
               <div>
                 <h2 class="subview-head__title">Audio &amp; Visual Settings</h2>
-                <span class="subview-head__meta">Placeholder preferences</span>
+                <span class="subview-head__meta">Saved locally in browser storage</span>
               </div>
               <button type="button" class="btn btn--ghost btn--sm" id="btn-settings-back">← Back</button>
             </div>
@@ -155,10 +155,32 @@
             <div class="settings-list">
               <div class="setting-row">
                 <div class="setting-row__info">
-                  <span class="setting-row__title">Acoustic Audio</span>
-                  <span class="setting-row__desc">Procedural marimba chimes and UI feedback</span>
+                  <span class="setting-row__title">Master Audio</span>
+                  <span class="setting-row__desc">Mute or unmute all amphitheater audio</span>
                 </div>
                 <button type="button" class="toggle-btn is-on" id="btn-setting-sound" aria-pressed="true">ON</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">Ambience Volume</span>
+                  <span class="setting-row__desc">Percussion amphitheater room resonance</span>
+                </div>
+                <div class="volume-control">
+                  <input type="range" class="range-slider" id="input-music-volume" min="0" max="100" value="65" aria-label="Ambience volume" />
+                  <span class="volume-control__val" id="val-music-volume">65%</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">SFX Volume</span>
+                  <span class="setting-row__desc">Mallet hits, switches, pulses &amp; dampeners</span>
+                </div>
+                <div class="volume-control">
+                  <input type="range" class="range-slider" id="input-sfx-volume" min="0" max="100" value="85" aria-label="Sound effects volume" />
+                  <span class="volume-control__val" id="val-sfx-volume">85%</span>
+                </div>
               </div>
 
               <div class="setting-row">

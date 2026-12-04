@@ -5,6 +5,55 @@
  */
 
 const STORAGE_KEY = 'marimba_commutator_progress_v1';
+const AUDIO_STORAGE_KEY = 'marimba_commutator_audio_v1';
+
+export function createDefaultAudioPrefs() {
+  return {
+    muted: false,
+    musicVolume: 0.65,
+    sfxVolume: 0.85,
+  };
+}
+
+function clampUnit(val, fallback) {
+  return typeof val === 'number' && Number.isFinite(val)
+    ? Math.max(0, Math.min(1, Number(val.toFixed(2))))
+    : fallback;
+}
+
+export function loadAudioPrefs(storage = getSafeStorage()) {
+  const defaults = createDefaultAudioPrefs();
+  if (!storage) return defaults;
+  try {
+    const rawText = storage.getItem(AUDIO_STORAGE_KEY);
+    if (!rawText) return defaults;
+    const raw = JSON.parse(rawText);
+    if (!raw || typeof raw !== 'object') return defaults;
+    return {
+      muted: Boolean(raw.muted),
+      musicVolume: clampUnit(raw.musicVolume, defaults.musicVolume),
+      sfxVolume: clampUnit(raw.sfxVolume, defaults.sfxVolume),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveAudioPrefs(prefs, storage = getSafeStorage()) {
+  const defaults = createDefaultAudioPrefs();
+  const clean = {
+    muted: Boolean(prefs?.muted),
+    musicVolume: clampUnit(prefs?.musicVolume, defaults.musicVolume),
+    sfxVolume: clampUnit(prefs?.sfxVolume, defaults.sfxVolume),
+  };
+  if (!storage) return clean;
+  try {
+    storage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage write errors
+  }
+  return clean;
+}
 
 export function createDefaultProgress() {
   return {
