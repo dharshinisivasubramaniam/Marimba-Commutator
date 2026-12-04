@@ -110,14 +110,24 @@ export class UIController {
       btnPausedRestart: document.getElementById('btn-paused-restart'),
       btnPausedMenu: document.getElementById('btn-paused-menu'),
 
+      completePanel: document.getElementById('complete-panel'),
+      completeBadge: document.getElementById('complete-badge'),
+      completeTitle: document.getElementById('complete-title'),
       completeSummary: document.getElementById('complete-summary'),
-      completeFlowStat: document.getElementById('complete-flow-stat'),
+      completeUnlockNote: document.getElementById('complete-unlock-note'),
       completeScoreStat: document.getElementById('complete-score-stat'),
+      completeTimeStat: document.getElementById('complete-time-stat'),
+      completeComboStat: document.getElementById('complete-combo-stat'),
+      completeStabilityStat: document.getElementById('complete-stability-stat'),
       btnNextLevel: document.getElementById('btn-next-level'),
       btnCompleteReplay: document.getElementById('btn-complete-replay'),
       btnCompleteMenu: document.getElementById('btn-complete-menu'),
 
       gameoverReason: document.getElementById('gameover-reason'),
+      gameoverScoreStat: document.getElementById('gameover-score-stat'),
+      gameoverSyncStat: document.getElementById('gameover-sync-stat'),
+      gameoverComboStat: document.getElementById('gameover-combo-stat'),
+      gameoverTimeStat: document.getElementById('gameover-time-stat'),
       btnRetryLevel: document.getElementById('btn-retry-level'),
       btnGameoverMenu: document.getElementById('btn-gameover-menu'),
 
@@ -334,8 +344,11 @@ export class UIController {
       completedLevelIds,
       bestScores = {},
       level,
-      flowPercent,
-      score,
+      score = 0,
+      stability = 100,
+      stageSyncPercent = 0,
+      bestCombo = 0,
+      timerSeconds = 0,
       faultReason,
     } = snapshot;
 
@@ -355,14 +368,29 @@ export class UIController {
       this.els.pausedStageLabel.textContent = `Stage ${level.id} — ${level.name}`;
     } else if (state === GAME_STATES.LEVEL_COMPLETE && level) {
       const isFinal = level.id >= LEVELS.length;
+      this.els.completePanel.classList.toggle('is-grand-victory', isFinal);
+      this.els.completeBadge.textContent = isFinal
+        ? 'Grand Amphitheater Mastered'
+        : 'Harmonic Continuity Locked';
+      this.els.completeTitle.textContent = isFinal ? 'Grand Victory!' : 'Stage Complete';
       this.els.completeSummary.textContent = isFinal
-        ? 'All 8 amphitheater commutator networks stabilized!'
+        ? 'All 8 percussion amphitheater commutator circuits stabilized!'
         : `${level.name} DC flow stabilized across all commutator rails.`;
-      this.els.completeFlowStat.textContent = `${flowPercent}%`;
+      this.els.completeUnlockNote.textContent = isFinal
+        ? `All ${LEVELS.length} Stages Complete`
+        : `Stage ${level.id + 1} Unlocked`;
+
       this.els.completeScoreStat.textContent = String(score).padStart(4, '0');
-      this.els.btnNextLevel.textContent = isFinal ? 'Replay Circuit (Stage 1)' : 'Next Amphitheater';
+      this.els.completeTimeStat.textContent = formatTimer(timerSeconds);
+      this.els.completeComboStat.textContent = `×${bestCombo}`;
+      this.els.completeStabilityStat.textContent = `${stability}%`;
+      this.els.btnNextLevel.textContent = isFinal ? 'Play Again (Stage 1)' : 'Next Level';
     } else if (state === GAME_STATES.GAME_OVER) {
       this.els.gameoverReason.textContent = faultReason || 'DC continuity was interrupted.';
+      this.els.gameoverScoreStat.textContent = String(score).padStart(4, '0');
+      this.els.gameoverSyncStat.textContent = `${stageSyncPercent}%`;
+      this.els.gameoverComboStat.textContent = `×${bestCombo}`;
+      this.els.gameoverTimeStat.textContent = formatTimer(timerSeconds);
     }
 
     const isInStage = state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;

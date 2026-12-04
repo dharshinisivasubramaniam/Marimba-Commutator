@@ -338,6 +338,14 @@ export function stepPlayingPhysics(stateManager, level, dt) {
 
   // 5. Continuous circuit rule enforcement (Short Circuit / Broken Circuit / Flow)
   if (circuit.status === CIRCUIT_STATUS.SHORT && fault.primaryFault) {
+    stateManager.criticalOutageSeconds += dt;
+    if (stateManager.criticalOutageSeconds >= SIM_CONFIG.CRITICAL_OUTAGE_GAME_OVER_SECONDS) {
+      return {
+        event: 'GAME_OVER',
+        reason: `Critical DC short circuit on ${fault.primaryFault.railLabel} exceeded recovery time.`,
+      };
+    }
+
     const pen = applyRulePenalty(
       stateManager,
       SIM_CONFIG.FAULT_STABILITY_DRAIN * dt,
@@ -354,6 +362,14 @@ export function stepPlayingPhysics(stateManager, level, dt) {
   }
 
   if (circuit.status === CIRCUIT_STATUS.OPEN) {
+    stateManager.criticalOutageSeconds += dt;
+    if (stateManager.criticalOutageSeconds >= SIM_CONFIG.CRITICAL_OUTAGE_GAME_OVER_SECONDS) {
+      return {
+        event: 'GAME_OVER',
+        reason: 'Critical DC blackout — circuit failed to restore continuous flow.',
+      };
+    }
+
     const pen = applyRulePenalty(
       stateManager,
       SIM_CONFIG.BROKEN_CIRCUIT_STABILITY_DRAIN * dt,
@@ -373,6 +389,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
   }
 
   if (circuit.isFlowing) {
+    stateManager.criticalOutageSeconds = 0;
     stateManager.stability = Math.min(
       100,
       stateManager.stability + SIM_CONFIG.FLOW_STABILITY_REGEN * dt
@@ -664,6 +681,16 @@ export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
   }
 
   return best;
+}
+
+export function tickVisualEffects(level, dt) {
+  if (!level || !level.effects || level.effects.length === 0) return;
+  for (let i = level.effects.length - 1; i >= 0; i -= 1) {
+    level.effects[i].remaining -= dt;
+    if (level.effects[i].remaining <= 0) {
+      level.effects.splice(i, 1);
+    }
+  }
 }
 
 /**

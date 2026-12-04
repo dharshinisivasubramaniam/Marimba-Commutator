@@ -15,6 +15,7 @@ import {
   spawnInteractionEffect,
   stepMenuPhysics,
   stepPlayingPhysics,
+  tickVisualEffects,
 } from './physics.js';
 import { GameStateManager } from './state.js';
 
@@ -42,6 +43,7 @@ export class GameEngine {
     this._lastTimestamp = 0;
     this._lastHudEmitAt = -1;
     this._lastFaultToastAt = -10;
+    this._completionProcessed = false;
 
     this._tick = this._tick.bind(this);
     this._onVisibilityChange = this._handleVisibilityChange.bind(this);
@@ -136,6 +138,7 @@ export class GameEngine {
     this.input?.clearQueue();
     this._lastHudEmitAt = -1;
     this._lastFaultToastAt = -10;
+    this._completionProcessed = false;
 
     stepPlayingPhysics(this.stateManager, this.level, 0);
     this.stateManager.setState(GAME_STATES.PLAYING);
@@ -463,6 +466,12 @@ export class GameEngine {
       return;
     }
 
+    if (state === GAME_STATES.LEVEL_COMPLETE || state === GAME_STATES.GAME_OVER) {
+      this.stateManager.ambientSeconds += dt * 0.45;
+      tickVisualEffects(this.level, dt);
+      return;
+    }
+
     if (state !== GAME_STATES.PLAYING) {
       return;
     }
@@ -584,10 +593,21 @@ export class GameEngine {
   }
 
   _completeLevel() {
+    if (this.stateManager.state !== GAME_STATES.PLAYING || this._completionProcessed) {
+      return;
+    }
+    this._completionProcessed = true;
+
     const prevUnlocked = this.stateManager.unlockedLevelId;
     this.stateManager.markLevelCompleted(this.level.id);
     this.audio.playStageComplete();
     this.renderer.canvas.style.cursor = 'default';
+
+    // Spawn celebratory resonance ripples across all active nodes
+    for (const node of this.level.nodes) {
+      spawnInteractionEffect(this.level, { x: node.x, y: node.y, kind: 'bonus' });
+    }
+
     this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
     this.stateManager.notify(this.level);
     this._emitHudUpdate();
@@ -598,6 +618,9 @@ export class GameEngine {
   }
 
   _triggerGameOver(reason) {
+    if (this.stateManager.state !== GAME_STATES.PLAYING) {
+      return;
+    }
     this.stateManager.faultReason = reason;
     this.audio.playFaultAlert();
     this.renderer.canvas.style.cursor = 'default';

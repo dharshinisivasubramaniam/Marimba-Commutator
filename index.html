@@ -269,27 +269,37 @@
         </div>
       </section>
 
-      <!-- LEVEL COMPLETE OVERLAY -->
+      <!-- LEVEL COMPLETE / VICTORY OVERLAY -->
       <section class="overlay overlay--complete" id="overlay-complete" aria-labelledby="complete-title" hidden>
-        <div class="panel panel--compact">
-          <span class="badge badge--emerald">Harmonic Continuity Locked</span>
+        <div class="panel panel--compact panel--victory" id="complete-panel">
+          <div class="victory-emblem" id="complete-emblem" aria-hidden="true">✦</div>
+          <span class="badge badge--emerald" id="complete-badge">Harmonic Continuity Locked</span>
           <h2 class="panel__title" id="complete-title">Stage Complete</h2>
           <p class="panel__subtitle" id="complete-summary">DC flow stabilized across all commutator rails.</p>
+          <p class="unlock-note" id="complete-unlock-note">Stage 2 Unlocked</p>
 
           <div class="stat-grid">
-            <div class="stat-box">
-              <span class="stat-box__label">DC Flow</span>
-              <span class="stat-box__value" id="complete-flow-stat">100%</span>
-            </div>
             <div class="stat-box">
               <span class="stat-box__label">Score</span>
               <span class="stat-box__value" id="complete-score-stat">0000</span>
             </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Clear Time</span>
+              <span class="stat-box__value" id="complete-time-stat">00:00</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Best Combo</span>
+              <span class="stat-box__value" id="complete-combo-stat">×0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Stability</span>
+              <span class="stat-box__value" id="complete-stability-stat">100%</span>
+            </div>
           </div>
 
           <div class="panel__stack">
-            <button type="button" class="btn btn--primary" id="btn-next-level">Next Amphitheater</button>
-            <button type="button" class="btn btn--secondary" id="btn-complete-replay">Replay Stage</button>
+            <button type="button" class="btn btn--primary" id="btn-next-level">Next Level</button>
+            <button type="button" class="btn btn--secondary" id="btn-complete-replay">Replay</button>
             <button type="button" class="btn btn--ghost" id="btn-complete-menu">Main Menu</button>
           </div>
         </div>
@@ -297,13 +307,32 @@
 
       <!-- GAME OVER OVERLAY -->
       <section class="overlay overlay--gameover" id="overlay-gameover" aria-labelledby="gameover-title" hidden>
-        <div class="panel panel--compact">
+        <div class="panel panel--compact panel--gameover">
           <span class="badge badge--danger">Circuit Fault</span>
-          <h2 class="panel__title" id="gameover-title">Flow Interrupted</h2>
+          <h2 class="panel__title" id="gameover-title">Game Over</h2>
           <p class="panel__subtitle" id="gameover-reason">Two identically charged nodes occupied the same rail.</p>
 
+          <div class="stat-grid">
+            <div class="stat-box">
+              <span class="stat-box__label">Final Score</span>
+              <span class="stat-box__value" id="gameover-score-stat">0000</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Stage Sync</span>
+              <span class="stat-box__value" id="gameover-sync-stat">0%</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Best Combo</span>
+              <span class="stat-box__value" id="gameover-combo-stat">×0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Time</span>
+              <span class="stat-box__value" id="gameover-time-stat">00:00</span>
+            </div>
+          </div>
+
           <div class="panel__stack">
-            <button type="button" class="btn btn--primary" id="btn-retry-level">Retry Stage</button>
+            <button type="button" class="btn btn--primary" id="btn-retry-level">Retry</button>
             <button type="button" class="btn btn--ghost" id="btn-gameover-menu">Main Menu</button>
           </div>
         </div>
