@@ -9,11 +9,11 @@ import { UIController } from './ui.js';
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
-  const stageWrap = document.getElementById('stage-wrap');
-  if (!canvas || !stageWrap) return;
+  const stageFrame = document.getElementById('stage-frame');
+  if (!canvas || !stageFrame) return;
 
   const audio = new AudioManager();
-  const renderer = new Renderer(canvas, stageWrap);
+  const renderer = new Renderer(canvas, stageFrame);
 
   let engine = null;
 
@@ -25,6 +25,11 @@ function bootstrap() {
     onRestart: () => engine.restartLevel(),
     onNextLevel: () => engine.nextLevel(),
     onReturnToMenu: () => engine.returnToMenu(),
+    onReducedMotionChange: (enabled) => engine.setReducedMotion(enabled),
+    onSetMuted: (muted) => {
+      const next = audio.setMuted(muted);
+      ui.updateMuteState(next);
+    },
     onToggleMute: () => {
       const muted = audio.toggleMute();
       ui.updateMuteState(muted);

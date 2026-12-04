@@ -4,49 +4,56 @@
    ========================================================================== */
 
 :root {
-  /* Surface & Amphitheater Palette */
-  --bg-amphitheater: #0e1015;
-  --bg-stage: #141821;
-  --bg-surface: #1b212e;
-  --bg-elevated: #232b3b;
-  --bg-overlay: rgba(10, 12, 17, 0.8);
+  /* Amphitheater & Acoustic Surfaces */
+  --bg-amphitheater: #0b0e14;
+  --bg-stage: #121722;
+  --bg-surface: #181f2c;
+  --bg-elevated: #212a3b;
+  --bg-glass: rgba(18, 23, 34, 0.86);
+  --bg-overlay: rgba(8, 10, 15, 0.78);
 
   /* Borders & Metallic Accents */
-  --border-subtle: rgba(232, 224, 208, 0.1);
-  --border-strong: rgba(232, 224, 208, 0.2);
-  --border-brass: rgba(232, 176, 86, 0.42);
+  --border-subtle: rgba(238, 229, 212, 0.09);
+  --border-strong: rgba(238, 229, 212, 0.2);
+  --border-brass: rgba(234, 179, 84, 0.45);
+  --border-cyan: rgba(76, 212, 200, 0.4);
 
   /* Text Hierarchy */
-  --text-primary: #f4efe6;
-  --text-secondary: #a9b1c2;
-  --text-muted: #70798d;
+  --text-primary: #f5f0e6;
+  --text-secondary: #adb6c8;
+  --text-muted: #707b91;
 
-  /* Instrument & Electrical Semantics */
-  --accent-amber: #f0b354;       /* Positive charge (+) & brushed brass */
-  --accent-amber-soft: rgba(240, 179, 84, 0.16);
-  --accent-cyan: #4cd4c8;        /* Negative charge (−) & DC continuity */
-  --accent-cyan-soft: rgba(76, 212, 200, 0.16);
-  --accent-rosewood: #9e4b3a;    /* Marimba resonator bar tone */
-  --accent-emerald: #52d18a;     /* Harmonic lock / success */
+  /* Electrical & Percussion Semantics */
+  --accent-amber: #eab354;
+  --accent-amber-bright: #ffd07b;
+  --accent-amber-soft: rgba(234, 179, 84, 0.15);
+  --accent-cyan: #4cd4c8;
+  --accent-cyan-bright: #83efe5;
+  --accent-cyan-soft: rgba(76, 212, 200, 0.15);
+  --accent-rosewood: #9e4b3a;
+  --accent-rosewood-deep: #5e291f;
+  --accent-emerald: #52d18a;
   --accent-emerald-soft: rgba(82, 209, 138, 0.16);
-  --accent-coral: #ef6461;       /* Same-charge fault / dampener collision */
+  --accent-coral: #ef6461;
   --accent-coral-soft: rgba(239, 100, 97, 0.18);
-  --accent-dampener: #8b7ae8;    /* Acoustic dampener sweep */
+  --accent-dampener: #8b7ae8;
+  --accent-dampener-soft: rgba(139, 122, 232, 0.18);
 
   /* Typography */
   --font-sans: "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --text-xs: clamp(0.6875rem, 0.65rem + 0.15vw, 0.75rem);
-  --text-sm: clamp(0.78rem, 0.74rem + 0.2vw, 0.875rem);
-  --text-base: clamp(0.875rem, 0.84rem + 0.2vw, 0.975rem);
-  --text-lg: clamp(1.05rem, 0.96rem + 0.4vw, 1.25rem);
-  --text-xl: clamp(1.35rem, 1.15rem + 0.9vw, 1.85rem);
+  --text-2xs: 0.65rem;
+  --text-xs: clamp(0.6875rem, 0.65rem + 0.12vw, 0.75rem);
+  --text-sm: clamp(0.78rem, 0.75rem + 0.16vw, 0.875rem);
+  --text-base: clamp(0.875rem, 0.84rem + 0.18vw, 0.96rem);
+  --text-lg: clamp(1.02rem, 0.95rem + 0.35vw, 1.22rem);
+  --text-xl: clamp(1.35rem, 1.15rem + 0.9vw, 1.9rem);
 
   --leading-tight: 1.15;
   --leading-normal: 1.45;
 
-  /* Spacing Scale (4px base) */
+  /* Spacing Scale */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -56,14 +63,15 @@
   --space-8: 2rem;
 
   /* Radii */
-  --radius-sm: 6px;
+  --radius-sm: 7px;
   --radius-md: 12px;
   --radius-lg: 18px;
   --radius-pill: 999px;
 
-  /* Shadows */
-  --shadow-panel: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-subtle);
-  --shadow-glow-amber: 0 0 22px rgba(240, 179, 84, 0.25);
+  /* Elevation & Glows */
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.62), 0 0 0 1px var(--border-subtle);
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-glow-amber: 0 0 22px rgba(234, 179, 84, 0.24);
   --shadow-glow-cyan: 0 0 22px rgba(76, 212, 200, 0.22);
 
   /* Motion */
@@ -72,7 +80,8 @@
 
   /* Z-Layers */
   --z-canvas: 1;
-  --z-toast: 10;
+  --z-frame: 5;
+  --z-toast: 15;
   --z-hud: 20;
   --z-overlay: 30;
 }

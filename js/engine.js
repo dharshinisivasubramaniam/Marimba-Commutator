@@ -10,8 +10,8 @@ import { LEVELS, createLevelRuntime } from './levels.js';
 const TWO_PI = Math.PI * 2;
 
 /**
- * Core game engine managing the centralized state machine, fixed-clamped loop,
- * foundational commutator simulation, and lifecycle notifications.
+ * UI-ready game engine managing the centralized state machine,
+ * visual stage preview loop, and placeholder telemetry/actions.
  */
 export class GameEngine {
   constructor({ renderer, audio, onStateChange, onHudUpdate, onToast }) {
@@ -27,18 +27,25 @@ export class GameEngine {
 
     this.level = createLevelRuntime(this.selectedLevelId);
     this.elapsedSeconds = 0;
-    this.flowProgressSeconds = 0;
-    this.stability = 100;
+    this.stageTimerSeconds = 0;
+    this.score = 0;
+    this.lives = 3;
+    this.maxLives = 3;
+    this.flowPercent = 0;
+    this.rotorRpm = 0;
     this.faultReason = '';
     this.anyRotorDampened = false;
+    this.reducedMotion = false;
 
     this._rafId = null;
     this._lastTimestamp = 0;
-    this._lastFaultToastAt = -10;
+    this._lastHudEmit = 0;
     this._tick = this._tick.bind(this);
   }
 
   start() {
+    evaluateRailAssignments(this.level);
+    this._computePreviewMetrics();
     this._emitStateChange();
     this._emitHudUpdate();
     this._lastTimestamp = performance.now();
@@ -52,11 +59,16 @@ export class GameEngine {
     }
   }
 
+  setReducedMotion(enabled) {
+    this.reducedMotion = Boolean(enabled);
+  }
+
   selectLevel(levelId) {
     this.selectedLevelId = Math.max(1, Math.min(LEVELS.length, levelId));
     if (this.state === GAME_STATES.MENU) {
       this.level = createLevelRuntime(this.selectedLevelId);
       evaluateRailAssignments(this.level);
+      this._computePreviewMetrics();
       this._emitHudUpdate();
     }
   }
@@ -64,22 +76,23 @@ export class GameEngine {
   startLevel(levelId = this.selectedLevelId) {
     this.selectedLevelId = Math.max(1, Math.min(LEVELS.length, levelId));
     this.level = createLevelRuntime(this.selectedLevelId);
-    this.elapsedSeconds = 0;
-    this.flowProgressSeconds = 0;
-    this.stability = 100;
+    this.stageTimerSeconds = 0;
+    this.score = 0;
+    this.lives = this.maxLives;
     this.faultReason = '';
     this.anyRotorDampened = false;
-    this._lastFaultToastAt = -10;
 
     evaluateRailAssignments(this.level);
+    this._computePreviewMetrics();
     this._setState(GAME_STATES.PLAYING);
     this._emitHudUpdate();
-    this.onToast?.(`${this.level.amphitheater}: ${this.level.name}`, false);
+    this.onToast?.(`Stage ${this.level.id}: ${this.level.name} (UI Preview)`, false);
   }
 
   restartLevel() {
     if (this.state === GAME_STATES.MENU) return;
     this.startLevel(this.selectedLevelId);
+    this.onToast?.('Stage reset (placeholder action)', false);
   }
 
   nextLevel() {
@@ -111,8 +124,8 @@ export class GameEngine {
   returnToMenu() {
     this.level = createLevelRuntime(this.selectedLevelId);
     evaluateRailAssignments(this.level);
-    this.flowProgressSeconds = 0;
-    this.stability = 100;
+    this.stageTimerSeconds = 0;
+    this._computePreviewMetrics();
     this._setState(GAME_STATES.MENU);
     this._emitHudUpdate();
   }
@@ -126,6 +139,10 @@ export class GameEngine {
     this.renderer.canvas.style.cursor = hovered ? 'pointer' : 'default';
   }
 
+  /**
+   * Placeholder canvas interaction: smoothly indexes the tapped rotor and
+   * plays an acoustic marimba preview chime without running core fail states.
+   */
   handleStageTap(point) {
     if (this.state !== GAME_STATES.PLAYING || !this.level) return;
     const rotor = findRotorAtPoint(this.level.rotors, point);
@@ -133,23 +150,20 @@ export class GameEngine {
 
     this.audio.unlock();
 
-    // Prevent adjustment while an acoustic dampener covers the rotor
-    if (rotor.isDampened) {
-      this.audio.playDampenedThud();
-      this.stability = Math.max(0, this.stability - 12);
-      this.onToast?.('Acoustic dampener active — time adjustments around sweeps!', true);
-      if (this.stability <= 0) {
-        this._triggerGameOver('Acoustic dampener lockout disrupted commutator timing.');
-      }
-      this._emitHudUpdate();
-      return;
-    }
-
-    // Index commutator step cleanly
     const stepAngle = TWO_PI / rotor.steps;
     rotor.stepIndex = (rotor.stepIndex + 1) % rotor.steps;
     rotor.targetAngle += stepAngle;
-    this.audio.playMalletHit(rotor.noteHz);
+    this.score += 25;
+
+    if (rotor.isDampened) {
+      this.audio.playDampenedThud();
+      this.onToast?.(`Rotor ${rotor.label} damped (placeholder interaction)`, true);
+    } else {
+      this.audio.playMalletHit(rotor.noteHz);
+      this.onToast?.(`Rotor ${rotor.label} indexed (placeholder interaction)`, false);
+    }
+
+    this._emitHudUpdate();
   }
 
   _tick(timestamp) {
@@ -162,6 +176,7 @@ export class GameEngine {
       state: this.state,
       level: this.level,
       elapsedSeconds: this.elapsedSeconds,
+      reducedMotion: this.reducedMotion,
     });
 
     this._rafId = requestAnimationFrame(this._tick);
@@ -169,7 +184,7 @@ export class GameEngine {
 
   _update(dt) {
     if (this.state === GAME_STATES.MENU) {
-      this.elapsedSeconds += dt * 0.65;
+      this.elapsedSeconds += dt * (this.reducedMotion ? 0.25 : 0.65);
       updateDampenerCollisions(this.level, this.elapsedSeconds);
       evaluateRailAssignments(this.level);
       return;
@@ -180,8 +195,8 @@ export class GameEngine {
     }
 
     this.elapsedSeconds += dt;
+    this.stageTimerSeconds += dt;
 
-    // 1. Advance rotor angles (continuous spin + smooth tap indexing)
     for (const rotor of this.level.rotors) {
       if (rotor.autoSpinSpeed !== 0) {
         const drift = rotor.autoSpinSpeed * dt;
@@ -192,51 +207,25 @@ export class GameEngine {
       rotor.angle += diff * Math.min(1, dt * SIM_CONFIG.ROTOR_LERP_RATE);
     }
 
-    // 2. Update dampener sweeps & rotor interference flags
     this.anyRotorDampened = updateDampenerCollisions(this.level, this.elapsedSeconds);
-
-    // 3. Evaluate rail charge occupancy & DC continuity
     const fault = evaluateRailAssignments(this.level);
-    const continuity = evaluateDcContinuity(this.level, fault);
+    this._computePreviewMetrics(fault);
 
-    if (fault.hasFault) {
-      this.stability = Math.max(0, this.stability - SIM_CONFIG.FAULT_STABILITY_DRAIN * dt);
-      if (this.elapsedSeconds - this._lastFaultToastAt > 1.8) {
-        this._lastFaultToastAt = this.elapsedSeconds;
-        this.onToast?.(`Same-charge (${fault.charge}) collision on ${fault.railLabel}!`, true);
-      }
-      if (this.stability <= 0) {
-        this._triggerGameOver(
-          `Two ${fault.charge === '+' ? 'positive' : 'negative'} nodes occupied ${fault.railLabel}.`
-        );
-        return;
-      }
-    } else if (continuity.isFlowing) {
-      this.stability = Math.min(100, this.stability + SIM_CONFIG.FLOW_STABILITY_REGEN * dt);
-      const flowGain = dt * (0.65 + 0.35 * continuity.ratio);
-      this.flowProgressSeconds = Math.min(this.level.targetFlowSeconds, this.flowProgressSeconds + flowGain);
-
-      if (this.flowProgressSeconds >= this.level.targetFlowSeconds) {
-        this._completeLevel();
-        return;
-      }
+    if (this.elapsedSeconds - this._lastHudEmit >= 0.15) {
+      this._lastHudEmit = this.elapsedSeconds;
+      this._emitHudUpdate();
     }
-
-    this._emitHudUpdate();
   }
 
-  _completeLevel() {
-    this.completedLevelIds.add(this.level.id);
-    this.audio.playStageComplete();
-    this._setState(GAME_STATES.LEVEL_COMPLETE);
-    this._emitHudUpdate();
-  }
+  _computePreviewMetrics(fault = null) {
+    const activeFault = fault || evaluateRailAssignments(this.level);
+    const continuity = evaluateDcContinuity(this.level, activeFault);
+    this.flowPercent = Math.round(continuity.ratio * 100);
 
-  _triggerGameOver(reason) {
-    this.faultReason = reason;
-    this.audio.playFaultAlert();
-    this._setState(GAME_STATES.GAME_OVER);
-    this._emitHudUpdate();
+    const speeds = this.level.rotors.map((r) => Math.abs(r.autoSpinSpeed));
+    const avgRadPerSec = speeds.length > 0 ? speeds.reduce((a, b) => a + b, 0) / speeds.length : 0;
+    // Convert rad/s to an intuitive display RPM (minimum 6 RPM visual baseline when spinning or 0 if static)
+    this.rotorRpm = avgRadPerSec > 0 ? Math.max(6, Math.round((avgRadPerSec * 60) / TWO_PI * 10)) : 0;
   }
 
   _setState(nextState) {
@@ -253,8 +242,8 @@ export class GameEngine {
       selectedLevelId: this.selectedLevelId,
       completedLevelIds: this.completedLevelIds,
       level: this.level,
-      flowPercent: this._getFlowPercent(),
-      stability: Math.round(this.stability),
+      flowPercent: this.flowPercent,
+      score: this.score,
       faultReason: this.faultReason,
     });
   }
@@ -263,15 +252,14 @@ export class GameEngine {
     this.onHudUpdate?.({
       state: this.state,
       level: this.level,
-      flowPercent: this._getFlowPercent(),
-      stability: Math.round(this.stability),
+      score: this.score,
+      flowPercent: this.flowPercent,
+      rotorRpm: this.rotorRpm,
+      lives: this.lives,
+      maxLives: this.maxLives,
+      timerSeconds: this.stageTimerSeconds,
       anyRotorDampened: this.anyRotorDampened,
       totalLevels: LEVELS.length,
     });
-  }
-
-  _getFlowPercent() {
-    if (!this.level || this.level.targetFlowSeconds <= 0) return 0;
-    return Math.min(100, Math.round((this.flowProgressSeconds / this.level.targetFlowSeconds) * 100));
   }
 }

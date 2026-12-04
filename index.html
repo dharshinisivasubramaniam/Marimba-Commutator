@@ -3,102 +3,242 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#12141a" />
+  <meta name="theme-color" content="#0b0e14" />
   <title>Marimba Commutator</title>
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <div id="app" class="app-shell" data-game-state="MENU">
-    <!-- Top HUD -->
+    <!-- Top HUD: Identity, 6 Core Telemetry Readouts, and Quick Controls -->
     <header class="hud" aria-label="Game status and controls">
-      <div class="hud__group hud__identity">
+      <div class="hud__identity">
         <span class="hud__eyebrow" id="hud-amphitheater">Amphitheater I</span>
         <h1 class="hud__title" id="hud-level-name">Overture Hall</h1>
       </div>
 
-      <div class="hud__group hud__telemetry">
-        <div class="telemetry-pill" title="DC Flow Continuity">
+      <div class="hud__telemetry" aria-label="Circuit telemetry">
+        <div class="telemetry-pill" title="Score">
+          <span class="telemetry-pill__label">Score</span>
+          <span class="telemetry-pill__value telemetry-pill__value--accent" id="hud-score-value">0000</span>
+        </div>
+
+        <div class="telemetry-pill" title="Current Level">
+          <span class="telemetry-pill__label">Level</span>
+          <span class="telemetry-pill__value" id="hud-level-value">1 / 8</span>
+        </div>
+
+        <div class="telemetry-pill" title="Continuous DC Flow">
           <span class="telemetry-pill__label">DC Flow</span>
           <div class="flow-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-flow-bar-wrap">
             <div class="flow-meter__fill" id="hud-flow-bar"></div>
           </div>
-          <span class="telemetry-pill__value" id="hud-flow-value">0%</span>
+          <span class="telemetry-pill__value telemetry-pill__value--cyan" id="hud-flow-value">0%</span>
         </div>
 
-        <div class="telemetry-pill" title="Circuit Stability">
-          <span class="telemetry-pill__label">Stability</span>
-          <span class="telemetry-pill__value" id="hud-stability-value">100%</span>
+        <div class="telemetry-pill" title="Rotor Speed">
+          <span class="telemetry-pill__label">Rotor</span>
+          <span class="telemetry-pill__value" id="hud-rotor-speed-value">0 RPM</span>
         </div>
 
-        <div class="telemetry-pill telemetry-pill--compact" title="Stage Progress">
-          <span class="telemetry-pill__label">Stage</span>
-          <span class="telemetry-pill__value" id="hud-stage-value">1 / 8</span>
+        <div class="telemetry-pill" title="Resonance Lives">
+          <span class="telemetry-pill__label">Lives</span>
+          <span class="lives-pips" id="hud-lives-pips" aria-label="3 of 3 lives">
+            <span class="life-pip"></span>
+            <span class="life-pip"></span>
+            <span class="life-pip"></span>
+          </span>
+        </div>
+
+        <div class="telemetry-pill" title="Stage Timer">
+          <span class="telemetry-pill__label">Time</span>
+          <span class="telemetry-pill__value" id="hud-timer-value">00:00</span>
         </div>
       </div>
 
-      <div class="hud__group hud__actions">
-        <button type="button" class="icon-btn" id="btn-mute" aria-label="Toggle audio" title="Toggle Audio (M)">
+      <div class="hud__actions">
+        <button type="button" class="icon-btn" id="btn-mute" aria-label="Toggle sound" title="Sound (M)">
           <span class="icon-btn__glyph" id="btn-mute-icon">♪</span>
+          <span class="icon-btn__text" id="btn-mute-label">Sound</span>
         </button>
-        <button type="button" class="icon-btn" id="btn-restart-hud" aria-label="Restart stage" title="Restart Stage (R)">
+        <button type="button" class="icon-btn" id="btn-restart-hud" aria-label="Restart stage" title="Restart (R)">
           <span class="icon-btn__glyph">↻</span>
+          <span class="icon-btn__text">Restart</span>
         </button>
         <button type="button" class="icon-btn" id="btn-pause" aria-label="Pause game" title="Pause (Space / Esc)">
           <span class="icon-btn__glyph">❚❚</span>
+          <span class="icon-btn__text">Pause</span>
         </button>
       </div>
     </header>
 
-    <!-- Single-Screen Canvas Stage -->
+    <!-- Central Canvas Gameplay Area -->
     <main class="stage-wrap" id="stage-wrap">
-      <canvas id="game-canvas" aria-label="Marimba Commutator playfield"></canvas>
+      <div class="stage-frame" id="stage-frame">
+        <canvas id="game-canvas" aria-label="Marimba Commutator amphitheater playfield"></canvas>
+        <div class="stage-toast" id="stage-toast" aria-live="polite"></div>
+      </div>
 
-      <!-- Subtle live status banner inside canvas frame -->
-      <div class="stage-toast" id="stage-toast" aria-live="polite"></div>
-
-      <!-- MENU OVERLAY -->
+      <!-- MAIN MENU OVERLAY (Home, Level Select, Settings, How to Play) -->
       <section class="overlay overlay--menu" id="overlay-menu" aria-labelledby="menu-title">
-        <div class="panel panel--wide">
-          <div class="panel__header">
-            <span class="badge badge--brass">Percussion Commutator Network</span>
-            <h2 class="panel__title" id="menu-title">Marimba Commutator</h2>
-            <p class="panel__subtitle">
-              Keep continuous DC flowing across spinning mallet-pitch rotors. Prevent matching charges
-              from sharing a rail and time adjustments around sweeping acoustic dampeners.
-            </p>
+        <div class="panel panel--menu" data-menu-view="home" id="menu-panel">
+          <!-- View 1: Main Menu Home -->
+          <div class="menu-view" id="menu-view-home">
+            <div class="menu-hero">
+              <div class="menu-emblem" aria-hidden="true">±</div>
+              <span class="badge badge--brass">Percussion Amphitheater Network</span>
+              <h2 class="panel__title" id="menu-title">Marimba Commutator</h2>
+              <p class="panel__subtitle">
+                Sustain continuous DC flow across spinning mallet-pitch rotors. Keep matching charges
+                off shared rails and time adjustments around sweeping acoustic dampeners.
+              </p>
+            </div>
+
+            <div class="legend-row" aria-label="Node and rail legend">
+              <div class="legend-chip">
+                <span class="node-glyph node-glyph--pos">+</span>
+                <span>Positive Node</span>
+              </div>
+              <div class="legend-chip">
+                <span class="node-glyph node-glyph--neg">−</span>
+                <span>Negative Node</span>
+              </div>
+              <div class="legend-chip">
+                <span class="dot dot--dampener"></span>
+                <span>Acoustic Dampener</span>
+              </div>
+              <div class="legend-chip">
+                <span class="dot dot--flow"></span>
+                <span>DC Rail Continuity</span>
+              </div>
+            </div>
+
+            <div class="menu-actions">
+              <button type="button" class="btn btn--primary menu-actions__primary" id="btn-menu-play">
+                Play — <span id="menu-play-stage-name">Stage 1: Overture Hall</span>
+              </button>
+              <button type="button" class="btn btn--secondary" id="btn-menu-levels">Level Select</button>
+              <button type="button" class="btn btn--secondary" id="btn-menu-settings">Settings</button>
+              <button type="button" class="btn btn--secondary" id="btn-menu-howto">How to Play</button>
+            </div>
           </div>
 
-          <div class="legend-row" aria-label="Core mechanics legend">
-            <div class="legend-chip">
-              <span class="dot dot--pos"></span>
-              <span>Positive Node (+)</span>
+          <!-- View 2: Level Select -->
+          <div class="menu-view" id="menu-view-levels" hidden>
+            <div class="subview-head">
+              <div>
+                <h2 class="subview-head__title">Amphitheater Select</h2>
+                <span class="subview-head__meta" id="menu-selected-summary">Select a stage from 8 circuits</span>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-levels-back">← Back</button>
             </div>
-            <div class="legend-chip">
-              <span class="dot dot--neg"></span>
-              <span>Negative Node (−)</span>
-            </div>
-            <div class="legend-chip">
-              <span class="dot dot--dampener"></span>
-              <span>Acoustic Dampener</span>
-            </div>
-            <div class="legend-chip">
-              <span class="dot dot--flow"></span>
-              <span>Continuous DC Rail</span>
-            </div>
-          </div>
 
-          <div class="level-section">
-            <div class="level-section__head">
-              <span class="level-section__label">Amphitheater Circuit (8 Stages)</span>
-              <span class="level-section__hint" id="menu-selected-summary">Select a stage to begin</span>
-            </div>
             <div class="level-grid" id="level-grid" role="list"></div>
+
+            <div class="level-preview-bar">
+              <span class="level-preview-bar__text" id="level-preview-note">Stage 1 · Single dual-rail rotor</span>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-levels-launch">Enter Stage</button>
+            </div>
           </div>
 
-          <div class="panel__footer">
-            <button type="button" class="btn btn--primary" id="btn-start-game">Launch Stage</button>
-            <button type="button" class="btn btn--ghost" id="btn-menu-audio">Sound: On</button>
+          <!-- View 3: Settings -->
+          <div class="menu-view" id="menu-view-settings" hidden>
+            <div class="subview-head">
+              <div>
+                <h2 class="subview-head__title">Audio &amp; Visual Settings</h2>
+                <span class="subview-head__meta">Placeholder preferences</span>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-settings-back">← Back</button>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">Acoustic Audio</span>
+                  <span class="setting-row__desc">Procedural marimba chimes and UI feedback</span>
+                </div>
+                <button type="button" class="toggle-btn is-on" id="btn-setting-sound" aria-pressed="true">ON</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">Reduced Motion</span>
+                  <span class="setting-row__desc">Softens panel transitions and ambient wave motion</span>
+                </div>
+                <button type="button" class="toggle-btn" id="btn-setting-motion" aria-pressed="false">OFF</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">Control Hints</span>
+                  <span class="setting-row__desc">Display keyboard &amp; touch tips in the bottom bar</span>
+                </div>
+                <button type="button" class="toggle-btn is-on" id="btn-setting-hints" aria-pressed="true">ON</button>
+              </div>
+            </div>
+
+            <div class="panel__footer">
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-settings-reset">Reset Defaults</button>
+              <button type="button" class="btn btn--secondary btn--sm" id="btn-settings-done">Done</button>
+            </div>
+          </div>
+
+          <!-- View 4: How to Play -->
+          <div class="menu-view" id="menu-view-howto" hidden>
+            <div class="subview-head">
+              <div>
+                <h2 class="subview-head__title">How to Play</h2>
+                <span class="subview-head__meta">Commutator Network Primer</span>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-howto-back">← Back</button>
+            </div>
+
+            <div class="howto-grid">
+              <article class="howto-card">
+                <div class="howto-card__head">
+                  <span class="howto-card__icon">⟳</span>
+                  <h3 class="howto-card__title">Spinning Rotors</h3>
+                </div>
+                <p class="howto-card__body">
+                  Each marimba pitch rotor carries positive (+) and negative (−) contacts. Tap or click a rotor to index its commutator angle.
+                </p>
+              </article>
+
+              <article class="howto-card">
+                <div class="howto-card__head">
+                  <span class="howto-card__icon">±</span>
+                  <h3 class="howto-card__title">Isolate Identical Charges</h3>
+                </div>
+                <p class="howto-card__body">
+                  Never let two positive (+) or two negative (−) nodes occupy the same rail at once, or the bus shorts out.
+                </p>
+              </article>
+
+              <article class="howto-card">
+                <div class="howto-card__head">
+                  <span class="howto-card__icon">▮</span>
+                  <h3 class="howto-card__title">Acoustic Dampeners</h3>
+                </div>
+                <p class="howto-card__body">
+                  Violet dampener pads sweep across the rails. Time your rotor adjustments between passes to keep resonance intact.
+                </p>
+              </article>
+
+              <article class="howto-card">
+                <div class="howto-card__head">
+                  <span class="howto-card__icon">⚡</span>
+                  <h3 class="howto-card__title">Sustain DC Flow</h3>
+                </div>
+                <p class="howto-card__body">
+                  Keep continuous DC pulses traveling across energized rails until the stage harmony meter reaches 100%.
+                </p>
+              </article>
+            </div>
+
+            <div class="panel__footer">
+              <span class="level-preview-bar__text">Shortcuts: Space (Pause) • R (Restart) • M (Sound)</span>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-howto-play">Play Stage</button>
+            </div>
           </div>
         </div>
       </section>
@@ -112,7 +252,7 @@
           <div class="panel__stack">
             <button type="button" class="btn btn--primary" id="btn-resume">Resume</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-restart">Restart Stage</button>
-            <button type="button" class="btn btn--ghost" id="btn-paused-menu">Amphitheater Menu</button>
+            <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
           </div>
         </div>
       </section>
@@ -126,19 +266,19 @@
 
           <div class="stat-grid">
             <div class="stat-box">
-              <span class="stat-box__label">DC Continuity</span>
+              <span class="stat-box__label">DC Flow</span>
               <span class="stat-box__value" id="complete-flow-stat">100%</span>
             </div>
             <div class="stat-box">
-              <span class="stat-box__label">Stability</span>
-              <span class="stat-box__value" id="complete-stability-stat">100%</span>
+              <span class="stat-box__label">Score</span>
+              <span class="stat-box__value" id="complete-score-stat">0000</span>
             </div>
           </div>
 
           <div class="panel__stack">
             <button type="button" class="btn btn--primary" id="btn-next-level">Next Amphitheater</button>
             <button type="button" class="btn btn--secondary" id="btn-complete-replay">Replay Stage</button>
-            <button type="button" class="btn btn--ghost" id="btn-complete-menu">Stage Select</button>
+            <button type="button" class="btn btn--ghost" id="btn-complete-menu">Main Menu</button>
           </div>
         </div>
       </section>
@@ -152,20 +292,22 @@
 
           <div class="panel__stack">
             <button type="button" class="btn btn--primary" id="btn-retry-level">Retry Stage</button>
-            <button type="button" class="btn btn--ghost" id="btn-gameover-menu">Amphitheater Menu</button>
+            <button type="button" class="btn btn--ghost" id="btn-gameover-menu">Main Menu</button>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- Bottom Responsive Control Strip -->
-    <footer class="control-bar" aria-label="Controls and quick actions">
+    <!-- Bottom Responsive Status & Control Strip -->
+    <footer class="control-bar" id="control-bar" aria-label="Controls and status">
       <div class="control-bar__hints">
-        <span><strong>Tap / Click</strong> rotor to index pitch</span>
+        <span><strong>Tap / Click</strong> rotor preview</span>
         <span class="sep" aria-hidden="true">•</span>
         <span><strong>Space</strong> pause</span>
         <span class="sep" aria-hidden="true">•</span>
-        <span><strong>R</strong> reset</span>
+        <span><strong>R</strong> restart</span>
+        <span class="sep" aria-hidden="true">•</span>
+        <span><strong>M</strong> sound</span>
       </div>
       <div class="control-bar__status">
         <span class="status-dot" id="status-dampener-dot"></span>

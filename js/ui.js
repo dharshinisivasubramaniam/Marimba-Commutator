@@ -1,26 +1,54 @@
 import { GAME_STATES } from './config.js';
 import { LEVELS } from './levels.js';
 
+const MENU_VIEWS = Object.freeze({
+  HOME: 'home',
+  LEVELS: 'levels',
+  SETTINGS: 'settings',
+  HOWTO: 'howto',
+});
+
+/**
+ * Formats seconds as MM:SS for the HUD timer.
+ */
+function formatTimer(seconds) {
+  const whole = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 /**
  * DOM UI controller synchronized with the centralized engine state machine.
- * Renders the 8-stage selector, updates HUD telemetry, and manages overlays.
+ * Handles Main Menu views (Home, Level Select, Settings, How to Play),
+ * 6-metric HUD telemetry, and responsive overlays.
  */
 export class UIController {
   constructor(actions) {
     this.actions = actions;
     this._toastTimer = null;
+    this.menuView = MENU_VIEWS.HOME;
+    this.preferences = {
+      reducedMotion: false,
+      showHints: true,
+    };
 
     this.els = {
       app: document.getElementById('app'),
       hudAmphitheater: document.getElementById('hud-amphitheater'),
       hudLevelName: document.getElementById('hud-level-name'),
+      hudScoreValue: document.getElementById('hud-score-value'),
+      hudLevelValue: document.getElementById('hud-level-value'),
       hudFlowWrap: document.getElementById('hud-flow-bar-wrap'),
       hudFlowBar: document.getElementById('hud-flow-bar'),
       hudFlowValue: document.getElementById('hud-flow-value'),
-      hudStabilityValue: document.getElementById('hud-stability-value'),
-      hudStageValue: document.getElementById('hud-stage-value'),
+      hudRotorSpeedValue: document.getElementById('hud-rotor-speed-value'),
+      hudLivesPips: document.getElementById('hud-lives-pips'),
+      hudTimerValue: document.getElementById('hud-timer-value'),
+
       btnMute: document.getElementById('btn-mute'),
       btnMuteIcon: document.getElementById('btn-mute-icon'),
+      btnMuteLabel: document.getElementById('btn-mute-label'),
       btnRestartHud: document.getElementById('btn-restart-hud'),
       btnPause: document.getElementById('btn-pause'),
       stageToast: document.getElementById('stage-toast'),
@@ -32,10 +60,35 @@ export class UIController {
         [GAME_STATES.GAME_OVER]: document.getElementById('overlay-gameover'),
       },
 
-      levelGrid: document.getElementById('level-grid'),
+      menuPanel: document.getElementById('menu-panel'),
+      menuViews: {
+        [MENU_VIEWS.HOME]: document.getElementById('menu-view-home'),
+        [MENU_VIEWS.LEVELS]: document.getElementById('menu-view-levels'),
+        [MENU_VIEWS.SETTINGS]: document.getElementById('menu-view-settings'),
+        [MENU_VIEWS.HOWTO]: document.getElementById('menu-view-howto'),
+      },
+
+      btnMenuPlay: document.getElementById('btn-menu-play'),
+      menuPlayStageName: document.getElementById('menu-play-stage-name'),
+      btnMenuLevels: document.getElementById('btn-menu-levels'),
+      btnMenuSettings: document.getElementById('btn-menu-settings'),
+      btnMenuHowto: document.getElementById('btn-menu-howto'),
+
       menuSelectedSummary: document.getElementById('menu-selected-summary'),
-      btnStartGame: document.getElementById('btn-start-game'),
-      btnMenuAudio: document.getElementById('btn-menu-audio'),
+      btnLevelsBack: document.getElementById('btn-levels-back'),
+      levelGrid: document.getElementById('level-grid'),
+      levelPreviewNote: document.getElementById('level-preview-note'),
+      btnLevelsLaunch: document.getElementById('btn-levels-launch'),
+
+      btnSettingsBack: document.getElementById('btn-settings-back'),
+      btnSettingSound: document.getElementById('btn-setting-sound'),
+      btnSettingMotion: document.getElementById('btn-setting-motion'),
+      btnSettingHints: document.getElementById('btn-setting-hints'),
+      btnSettingsReset: document.getElementById('btn-settings-reset'),
+      btnSettingsDone: document.getElementById('btn-settings-done'),
+
+      btnHowtoBack: document.getElementById('btn-howto-back'),
+      btnHowtoPlay: document.getElementById('btn-howto-play'),
 
       pausedStageLabel: document.getElementById('paused-stage-label'),
       btnResume: document.getElementById('btn-resume'),
@@ -44,7 +97,7 @@ export class UIController {
 
       completeSummary: document.getElementById('complete-summary'),
       completeFlowStat: document.getElementById('complete-flow-stat'),
-      completeStabilityStat: document.getElementById('complete-stability-stat'),
+      completeScoreStat: document.getElementById('complete-score-stat'),
       btnNextLevel: document.getElementById('btn-next-level'),
       btnCompleteReplay: document.getElementById('btn-complete-replay'),
       btnCompleteMenu: document.getElementById('btn-complete-menu'),
@@ -53,31 +106,104 @@ export class UIController {
       btnRetryLevel: document.getElementById('btn-retry-level'),
       btnGameoverMenu: document.getElementById('btn-gameover-menu'),
 
+      controlBar: document.getElementById('control-bar'),
       statusDampenerDot: document.getElementById('status-dampener-dot'),
       statusDampenerText: document.getElementById('status-dampener-text'),
     };
 
     this._renderLevelCards(1, new Set());
     this._bindEvents();
+    this.setMenuView(MENU_VIEWS.HOME);
   }
 
   _bindEvents() {
-    this.els.btnStartGame.addEventListener('click', () => this.actions.onStartGame());
-    this.els.btnMenuAudio.addEventListener('click', () => this.actions.onToggleMute());
+    // Main Menu navigation
+    this.els.btnMenuPlay.addEventListener('click', () => this.actions.onStartGame());
+    this.els.btnMenuLevels.addEventListener('click', () => this.setMenuView(MENU_VIEWS.LEVELS));
+    this.els.btnMenuSettings.addEventListener('click', () => this.setMenuView(MENU_VIEWS.SETTINGS));
+    this.els.btnMenuHowto.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOWTO));
+
+    // Level Select
+    this.els.btnLevelsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
+    this.els.btnLevelsLaunch.addEventListener('click', () => this.actions.onStartGame());
+
+    // Settings (placeholder toggles)
+    this.els.btnSettingsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
+    this.els.btnSettingsDone.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
+    this.els.btnSettingSound.addEventListener('click', () => this.actions.onToggleMute());
+    this.els.btnSettingMotion.addEventListener('click', () => {
+      this.preferences.reducedMotion = !this.preferences.reducedMotion;
+      this.els.app.classList.toggle('is-reduced-motion', this.preferences.reducedMotion);
+      this._syncToggleButton(this.els.btnSettingMotion, this.preferences.reducedMotion);
+      this.actions.onReducedMotionChange?.(this.preferences.reducedMotion);
+      this.showToast(
+        this.preferences.reducedMotion ? 'Reduced motion enabled (placeholder)' : 'Standard motion enabled (placeholder)'
+      );
+    });
+    this.els.btnSettingHints.addEventListener('click', () => {
+      this.preferences.showHints = !this.preferences.showHints;
+      this.els.controlBar.classList.toggle('is-hidden-hints', !this.preferences.showHints);
+      this._syncToggleButton(this.els.btnSettingHints, this.preferences.showHints);
+      this.showToast(
+        this.preferences.showHints ? 'Control hints visible' : 'Control hints dimmed'
+      );
+    });
+    this.els.btnSettingsReset.addEventListener('click', () => {
+      this.preferences.reducedMotion = false;
+      this.preferences.showHints = true;
+      this.els.app.classList.remove('is-reduced-motion');
+      this.els.controlBar.classList.remove('is-hidden-hints');
+      this._syncToggleButton(this.els.btnSettingMotion, false);
+      this._syncToggleButton(this.els.btnSettingHints, true);
+      this.actions.onReducedMotionChange?.(false);
+      this.actions.onSetMuted?.(false);
+      this.showToast('Preferences reset to defaults');
+    });
+
+    // How to Play
+    this.els.btnHowtoBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
+    this.els.btnHowtoPlay.addEventListener('click', () => this.actions.onStartGame());
+
+    // HUD Controls
     this.els.btnMute.addEventListener('click', () => this.actions.onToggleMute());
     this.els.btnRestartHud.addEventListener('click', () => this.actions.onRestart());
     this.els.btnPause.addEventListener('click', () => this.actions.onPauseToggle());
 
+    // Pause / Complete / Game Over Overlays
     this.els.btnResume.addEventListener('click', () => this.actions.onResume());
     this.els.btnPausedRestart.addEventListener('click', () => this.actions.onRestart());
-    this.els.btnPausedMenu.addEventListener('click', () => this.actions.onReturnToMenu());
+    this.els.btnPausedMenu.addEventListener('click', () => {
+      this.setMenuView(MENU_VIEWS.HOME);
+      this.actions.onReturnToMenu();
+    });
 
     this.els.btnNextLevel.addEventListener('click', () => this.actions.onNextLevel());
     this.els.btnCompleteReplay.addEventListener('click', () => this.actions.onRestart());
-    this.els.btnCompleteMenu.addEventListener('click', () => this.actions.onReturnToMenu());
+    this.els.btnCompleteMenu.addEventListener('click', () => {
+      this.setMenuView(MENU_VIEWS.HOME);
+      this.actions.onReturnToMenu();
+    });
 
     this.els.btnRetryLevel.addEventListener('click', () => this.actions.onRestart());
-    this.els.btnGameoverMenu.addEventListener('click', () => this.actions.onReturnToMenu());
+    this.els.btnGameoverMenu.addEventListener('click', () => {
+      this.setMenuView(MENU_VIEWS.HOME);
+      this.actions.onReturnToMenu();
+    });
+  }
+
+  setMenuView(view) {
+    this.menuView = view;
+    this.els.menuPanel.dataset.menuView = view;
+    for (const [key, el] of Object.entries(this.els.menuViews)) {
+      if (!el) continue;
+      el.hidden = key !== view;
+    }
+  }
+
+  _syncToggleButton(btn, isOn) {
+    btn.classList.toggle('is-on', isOn);
+    btn.setAttribute('aria-pressed', String(isOn));
+    btn.textContent = isOn ? 'ON' : 'OFF';
   }
 
   _renderLevelCards(selectedId, completedIds) {
@@ -112,8 +238,7 @@ export class UIController {
       this.els.levelGrid.appendChild(card);
     }
 
-    const active = LEVELS.find((l) => l.id === selectedId) || LEVELS[0];
-    this.els.menuSelectedSummary.textContent = active.tuningNote;
+    this._updateLevelSummaryText(selectedId);
   }
 
   _highlightSelectedLevel(selectedId, completedIds) {
@@ -125,22 +250,26 @@ export class UIController {
         card.classList.toggle('is-completed', completedIds.has(id));
       }
     });
+    this._updateLevelSummaryText(selectedId);
+  }
+
+  _updateLevelSummaryText(selectedId) {
     const active = LEVELS.find((l) => l.id === selectedId) || LEVELS[0];
-    this.els.menuSelectedSummary.textContent = active.tuningNote;
+    this.els.menuPlayStageName.textContent = `Stage ${active.id}: ${active.name}`;
+    this.els.menuSelectedSummary.textContent = `${active.amphitheater} — ${active.difficulty}`;
+    this.els.levelPreviewNote.textContent = `Stage ${active.id} · ${active.tuningNote}`;
   }
 
   syncState(snapshot) {
-    const { state, selectedLevelId, completedLevelIds, level, flowPercent, stability, faultReason } = snapshot;
+    const { state, selectedLevelId, completedLevelIds, level, flowPercent, score, faultReason } = snapshot;
 
     this.els.app.dataset.gameState = state;
 
-    // Toggle modal overlays strictly by centralized state
     for (const [overlayState, el] of Object.entries(this.els.overlays)) {
       if (!el) continue;
       el.hidden = overlayState !== state;
     }
 
-    // Update contextual state details
     if (state === GAME_STATES.MENU) {
       this._renderLevelCards(selectedLevelId, completedLevelIds);
     } else if (state === GAME_STATES.PAUSED && level) {
@@ -148,31 +277,50 @@ export class UIController {
     } else if (state === GAME_STATES.LEVEL_COMPLETE && level) {
       const isFinal = level.id >= LEVELS.length;
       this.els.completeSummary.textContent = isFinal
-        ? 'All 8 amphitheater commutator networks stabilized!'
+        ? 'All 8 amphitheater commutator networks previewed!'
         : `${level.name} DC flow stabilized across all commutator rails.`;
       this.els.completeFlowStat.textContent = `${flowPercent}%`;
-      this.els.completeStabilityStat.textContent = `${stability}%`;
+      this.els.completeScoreStat.textContent = String(score).padStart(4, '0');
       this.els.btnNextLevel.textContent = isFinal ? 'Replay Circuit (Stage 1)' : 'Next Amphitheater';
     } else if (state === GAME_STATES.GAME_OVER) {
       this.els.gameoverReason.textContent = faultReason || 'DC continuity was interrupted.';
     }
 
-    // Enable/disable HUD play controls appropriately
     const isInStage = state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;
     this.els.btnPause.disabled = !isInStage;
     this.els.btnRestartHud.disabled = !isInStage;
   }
 
-  updateHud({ level, flowPercent, stability, anyRotorDampened, totalLevels }) {
+  updateHud({
+    level,
+    score = 0,
+    flowPercent = 0,
+    rotorRpm = 0,
+    lives = 3,
+    maxLives = 3,
+    timerSeconds = 0,
+    anyRotorDampened = false,
+    totalLevels = 8,
+  }) {
     if (!level) return;
     this.els.hudAmphitheater.textContent = level.amphitheater;
     this.els.hudLevelName.textContent = level.name;
 
+    this.els.hudScoreValue.textContent = String(score).padStart(4, '0');
+    this.els.hudLevelValue.textContent = `${level.id} / ${totalLevels}`;
+
     this.els.hudFlowBar.style.width = `${flowPercent}%`;
     this.els.hudFlowWrap.setAttribute('aria-valuenow', String(flowPercent));
     this.els.hudFlowValue.textContent = `${flowPercent}%`;
-    this.els.hudStabilityValue.textContent = `${stability}%`;
-    this.els.hudStageValue.textContent = `${level.id} / ${totalLevels}`;
+
+    this.els.hudRotorSpeedValue.textContent = `${rotorRpm} RPM`;
+    this.els.hudTimerValue.textContent = formatTimer(timerSeconds);
+
+    const pips = this.els.hudLivesPips.querySelectorAll('.life-pip');
+    pips.forEach((pip, idx) => {
+      pip.classList.toggle('is-lost', idx >= lives);
+    });
+    this.els.hudLivesPips.setAttribute('aria-label', `${lives} of ${maxLives} lives`);
 
     this.els.statusDampenerDot.classList.toggle('is-active', Boolean(anyRotorDampened));
     this.els.statusDampenerText.textContent = anyRotorDampened
@@ -183,7 +331,8 @@ export class UIController {
   updateMuteState(muted) {
     this.els.btnMute.classList.toggle('is-muted', muted);
     this.els.btnMuteIcon.textContent = muted ? '✕' : '♪';
-    this.els.btnMenuAudio.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    this.els.btnMuteLabel.textContent = muted ? 'Muted' : 'Sound';
+    this._syncToggleButton(this.els.btnSettingSound, !muted);
   }
 
   showToast(message, isAlert = false) {
@@ -195,6 +344,6 @@ export class UIController {
 
     this._toastTimer = setTimeout(() => {
       this.els.stageToast.classList.remove('is-visible');
-    }, 2100);
+    }, 2200);
   }
 }
