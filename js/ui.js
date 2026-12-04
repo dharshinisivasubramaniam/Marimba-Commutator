@@ -324,6 +324,10 @@ export class UIController {
     level,
     score = 0,
     flowPercent = 0,
+    stageSyncPercent = 0,
+    circuitStatus = 'FLOWING',
+    connectedNodes = 0,
+    totalNodes = 0,
     rotorRpm = 0,
     rotorSpeedMultiplier = 1.0,
     lives = 3,
@@ -337,11 +341,22 @@ export class UIController {
     this.els.hudLevelName.textContent = level.name;
 
     this.els.hudScoreValue.textContent = String(score).padStart(4, '0');
-    this.els.hudLevelValue.textContent = `${level.id} / ${totalLevels}`;
+    this.els.hudLevelValue.textContent = `${level.id}/${totalLevels} · ${stageSyncPercent}%`;
+
+    const isFault = circuitStatus === 'OPEN' || circuitStatus === 'SHORT';
+    const isPartial = circuitStatus === 'PARTIAL';
 
     this.els.hudFlowBar.style.width = `${flowPercent}%`;
+    this.els.hudFlowBar.classList.toggle('is-fault', isFault);
+    this.els.hudFlowBar.classList.toggle('is-partial', isPartial);
     this.els.hudFlowWrap.setAttribute('aria-valuenow', String(flowPercent));
-    this.els.hudFlowValue.textContent = `${flowPercent}%`;
+    this.els.hudFlowValue.classList.toggle('is-fault', isFault);
+    this.els.hudFlowValue.textContent =
+      circuitStatus === 'SHORT'
+        ? 'SHORT'
+        : circuitStatus === 'OPEN'
+          ? 'OPEN'
+          : `${flowPercent}%`;
 
     const speedLabel = `${rotorSpeedMultiplier.toFixed(2).replace(/\.00$/, '.0')}×`;
     this.els.hudRotorSpeedValue.textContent = `${rotorRpm} RPM · ${speedLabel}`;
@@ -354,10 +369,20 @@ export class UIController {
     });
     this.els.hudLivesPips.setAttribute('aria-label', `${lives} of ${maxLives} lives`);
 
-    this.els.statusDampenerDot.classList.toggle('is-active', Boolean(anyRotorDampened));
-    this.els.statusDampenerText.textContent = anyRotorDampened
-      ? 'Dampener Sweeping Rotor'
-      : 'Dampeners Clear';
+    this.els.statusDampenerDot.classList.toggle('is-fault', isFault);
+    this.els.statusDampenerDot.classList.toggle('is-active', !isFault && Boolean(anyRotorDampened));
+
+    if (circuitStatus === 'SHORT') {
+      this.els.statusDampenerText.textContent = 'Short Circuit Fault!';
+    } else if (circuitStatus === 'OPEN') {
+      this.els.statusDampenerText.textContent = 'Circuit Broken (0% DC)';
+    } else if (anyRotorDampened) {
+      this.els.statusDampenerText.textContent = `Dampener Active · ${connectedNodes}/${totalNodes} Nodes`;
+    } else if (circuitStatus === 'PARTIAL') {
+      this.els.statusDampenerText.textContent = `Partial DC (${connectedNodes}/${totalNodes} Nodes)`;
+    } else {
+      this.els.statusDampenerText.textContent = `DC Flowing (${connectedNodes}/${totalNodes} Nodes)`;
+    }
   }
 
   updateMuteState(muted) {

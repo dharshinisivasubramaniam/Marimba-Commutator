@@ -477,6 +477,27 @@ export class GameEngine {
       return;
     }
 
+    if (outcome.event === 'BROKEN_LIFE_LOST') {
+      this.audio.playFaultAlert();
+      this.onToast?.(`Broken DC circuit! Lives remaining: ${outcome.lives}`, true);
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.event === 'CIRCUIT_BROKEN') {
+      this.audio.playFaultAlert();
+      this.onToast?.('Circuit broken — restore + to − rail connection!', true);
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.event === 'CIRCUIT_OPEN_ACTIVE') {
+      if (this.stateManager.ambientSeconds - this._lastFaultToastAt > 2.2) {
+        this._lastFaultToastAt = this.stateManager.ambientSeconds;
+        this.onToast?.('Circuit open — DC flow interrupted!', true);
+      }
+    }
+
     if (outcome.event === 'FAULT_ACTIVE') {
       if (this.stateManager.ambientSeconds - this._lastFaultToastAt > 1.8) {
         this._lastFaultToastAt = this.stateManager.ambientSeconds;

@@ -265,8 +265,18 @@ export class Renderer {
       ctx.save();
       ctx.lineCap = 'round';
 
-      // Solid brass, rotor-gated, or energized rail link
-      ctx.lineWidth = edge.isEnergized ? 5 : 3;
+      // Outer glowing aura for active (+) -> (-) DC paths
+      if (edge.isEnergized && !edge.hasFault && !edge.blockedByRotor) {
+        ctx.strokeStyle = 'rgba(76, 212, 200, 0.24)';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.moveTo(edge.x1, edge.y1);
+        ctx.lineTo(edge.x2, edge.y2);
+        ctx.stroke();
+      }
+
+      // Solid brass, rotor-cut, faulted, or energized rail link
+      ctx.lineWidth = edge.isEnergized ? 4.5 : 3;
       ctx.strokeStyle = edge.hasFault
         ? PALETTE.railFaultCoral
         : edge.blockedByRotor
@@ -279,13 +289,13 @@ export class Renderer {
       ctx.lineTo(edge.x2, edge.y2);
       ctx.stroke();
 
-      // Animated electrical pulses on active connections
+      // Glowing current-pulse animations along active DC connections
       if (edge.isEnergized && !edge.hasFault && !edge.blockedByRotor && !reducedMotion) {
         const dx = edge.x2 - edge.x1;
         const dy = edge.y2 - edge.y1;
         const dist = Math.hypot(dx, dy);
         if (dist > 1) {
-          const speed = 110;
+          const speed = 135;
           const phase = ((elapsedSeconds * speed) % dist) / dist;
           const t1 = edge.flowDir > 0 ? phase : 1 - phase;
           const t2 = edge.flowDir > 0 ? (phase + 0.5) % 1 : 1 - ((phase + 0.5) % 1);
@@ -293,9 +303,17 @@ export class Renderer {
           for (const t of [t1, t2]) {
             const px = edge.x1 + dx * t;
             const py = edge.y1 + dy * t;
-            ctx.fillStyle = 'rgba(131, 239, 229, 0.95)';
+
+            // Soft outer pulse halo
+            ctx.fillStyle = 'rgba(76, 212, 200, 0.34)';
             ctx.beginPath();
-            ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+            ctx.arc(px, py, 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Bright DC pulse core
+            ctx.fillStyle = '#bffaf4';
+            ctx.beginPath();
+            ctx.arc(px, py, 4, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -556,6 +574,17 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(0, 0, 29, 0, Math.PI * 2);
         ctx.stroke();
+      }
+
+      if (node.isCircuitOpen) {
+        ctx.save();
+        ctx.strokeStyle = PALETTE.railFaultCoral;
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Ambient charge glow

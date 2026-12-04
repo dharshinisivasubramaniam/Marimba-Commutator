@@ -166,7 +166,19 @@ button:focus-visible {
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--accent-amber), var(--accent-cyan));
-  transition: width var(--transition-fast);
+  transition: width var(--transition-fast), background var(--transition-fast);
+}
+
+.flow-meter__fill.is-partial {
+  background: var(--accent-amber);
+}
+
+.flow-meter__fill.is-fault {
+  background: var(--accent-coral);
+}
+
+.telemetry-pill__value.is-fault {
+  color: var(--accent-coral);
 }
 
 /* Lives Resonance Pips */
@@ -899,6 +911,11 @@ button:focus-visible {
 .status-dot.is-active {
   background: var(--accent-dampener);
   box-shadow: 0 0 10px var(--accent-dampener);
+}
+
+.status-dot.is-fault {
+  background: var(--accent-coral);
+  box-shadow: 0 0 10px var(--accent-coral);
 }
 
 /* ==========================================================================

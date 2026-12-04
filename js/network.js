@@ -1,10 +1,18 @@
 import { CHARGE } from './config.js';
 
 /**
- * Modular commutator network logic for horizontal & vertical rail topologies,
- * valid connection graph checks, same-charge rail prevention, and active
- * electrical path resolution.
+ * State-based electrical DC circuit solver & commutator network rules.
+ * Evaluates horizontal/vertical rail charge occupancy, prevents identical
+ * charges from sharing a rail, traces valid conductive (+) <-> (-) paths,
+ * and detects broken/open circuits vs short circuits.
  */
+
+export const CIRCUIT_STATUS = Object.freeze({
+  FLOWING: 'FLOWING',
+  PARTIAL: 'PARTIAL',
+  OPEN: 'OPEN',
+  SHORT: 'SHORT',
+});
 
 /**
  * Build fast lookup tables for a level runtime's H/V rail matrix and valid edges.
@@ -35,7 +43,8 @@ export function buildNetworkIndex(levelRuntime) {
 }
 
 /**
- * Determine which horizontal and vertical rails are currently occupied by each charge.
+ * Track active (+) and (-) charge occupancy on every horizontal and vertical rail.
+ * Flags any rail holding two or more identical charges as a short-circuit fault.
  */
 export function evaluateRailOccupancy(levelRuntime) {
   const hMap = new Map();
@@ -93,79 +102,166 @@ export function evaluateRailOccupancy(levelRuntime) {
   };
 }
 
+function bfsDistances(startIds, adj) {
+  const dist = new Map();
+  const queue = [];
+  for (const id of startIds) {
+    if (!dist.has(id)) {
+      dist.set(id, 0);
+      queue.push(id);
+    }
+  }
+  let head = 0;
+  while (head < queue.length) {
+    const curr = queue[head];
+    head += 1;
+    const d = dist.get(curr);
+    const neighbors = adj.get(curr);
+    if (!neighbors) continue;
+    for (const nxt of neighbors) {
+      if (!dist.has(nxt)) {
+        dist.set(nxt, d + 1);
+        queue.push(nxt);
+      }
+    }
+  }
+  return dist;
+}
+
 /**
- * Evaluate active electrical connections along valid edges.
- * An edge is actively energized when at least one endpoint (or its rail)
- * carries an active balanced charge and neither endpoint's rails are faulted.
+ * State-based DC circuit solver:
+ * - Builds conductive adjacency from valid connections not blocked by rotor blades or faulted rails.
+ * - Computes shortest paths from Positive (+) sources and Negative (-) sinks.
+ * - Calculates real-time current flow ratio from closed (+) <-> (-) node participation.
+ * - Detects FLOWING, PARTIAL, OPEN (broken circuit), or SHORT circuit states.
  */
-export function evaluateActiveConnections(levelRuntime) {
+export function solveCircuitFlow(levelRuntime, railFaultResult, isEdgeBlockedFn = null) {
   const junctionMap = new Map(levelRuntime.junctions.map((j) => [j.id, j]));
   const hMap = new Map(levelRuntime.horizontalRails.map((r) => [r.id, r]));
   const vMap = new Map(levelRuntime.verticalRails.map((r) => [r.id, r]));
-  const occupiedJunctions = new Map(levelRuntime.nodes.map((n) => [n.junctionId, n]));
 
-  const activeEdges = [];
-  const totalEdges = levelRuntime.connections.length;
+  const conductiveAdj = new Map();
+  for (const j of levelRuntime.junctions) {
+    conductiveAdj.set(j.id, new Set());
+  }
+
+  const edgeMeta = [];
 
   for (const [aId, bId] of levelRuntime.connections) {
     const ja = junctionMap.get(aId);
     const jb = junctionMap.get(bId);
     if (!ja || !jb) continue;
 
-    const nodeA = occupiedJunctions.get(aId);
-    const nodeB = occupiedJunctions.get(bId);
     const sharedHRail = ja.hId === jb.hId ? hMap.get(ja.hId) : null;
     const sharedVRail = ja.vId === jb.vId ? vMap.get(ja.vId) : null;
     const sharedRail = sharedHRail || sharedVRail;
 
     const railFault = Boolean(sharedRail && sharedRail.hasFault);
-    const isEnergized =
-      !railFault &&
-      Boolean(
-        nodeA ||
-          nodeB ||
-          (sharedRail && sharedRail.isEnergized)
-      );
+    const blockedByRotor = isEdgeBlockedFn ? Boolean(isEdgeBlockedFn(ja, jb)) : false;
 
-    // Direction flows from (+) toward (-) when both ends are charged, otherwise along rail flow
-    let flowDir = 1;
-    if (nodeA && nodeB) {
-      flowDir = nodeA.charge === CHARGE.POSITIVE && nodeB.charge === CHARGE.NEGATIVE ? 1 : -1;
-    } else if (nodeB && nodeB.charge === CHARGE.POSITIVE) {
-      flowDir = -1;
+    if (!railFault && !blockedByRotor) {
+      conductiveAdj.get(aId).add(bId);
+      conductiveAdj.get(bId).add(aId);
     }
 
-    activeEdges.push({
+    edgeMeta.push({
       from: aId,
       to: bId,
       x1: ja.x,
       y1: ja.y,
       x2: jb.x,
       y2: jb.y,
-      isEnergized,
       hasFault: railFault,
+      blockedByRotor,
+    });
+  }
+
+  const posIds = [];
+  const negIds = [];
+  for (const node of levelRuntime.nodes) {
+    node.isCircuitOpen = false;
+    if (node.charge === CHARGE.POSITIVE) posIds.push(node.junctionId);
+    else negIds.push(node.junctionId);
+  }
+
+  const distPos = bfsDistances(posIds, conductiveAdj);
+  const distNeg = bfsDistances(negIds, conductiveAdj);
+
+  let connectedNodes = 0;
+  const totalNodes = levelRuntime.nodes.length;
+
+  for (const node of levelRuntime.nodes) {
+    const reachesPos = distPos.has(node.junctionId);
+    const reachesNeg = distNeg.has(node.junctionId);
+    const inClosedCircuit = !railFaultResult.hasFault && reachesPos && reachesNeg;
+    if (inClosedCircuit) {
+      connectedNodes += 1;
+    } else {
+      node.isCircuitOpen = true;
+    }
+  }
+
+  const activeEdges = [];
+  let energizedCount = 0;
+
+  for (const edge of edgeMeta) {
+    const aClosed = distPos.has(edge.from) && distNeg.has(edge.from);
+    const bClosed = distPos.has(edge.to) && distNeg.has(edge.to);
+    const isEnergized =
+      !railFaultResult.hasFault && !edge.hasFault && !edge.blockedByRotor && aClosed && bClosed;
+
+    // Potential gradient: V(j) = distNeg(j) - distPos(j); current flows high V (+) -> low V (-)
+    let flowDir = 1;
+    if (isEnergized) {
+      energizedCount += 1;
+      const vA = distNeg.get(edge.from) - distPos.get(edge.from);
+      const vB = distNeg.get(edge.to) - distPos.get(edge.to);
+      flowDir = vA >= vB ? 1 : -1;
+    }
+
+    activeEdges.push({
+      ...edge,
+      isEnergized,
       flowDir,
     });
   }
 
   levelRuntime.renderedConnections = activeEdges;
-  const energizedCount = activeEdges.filter((e) => e.isEnergized).length;
+
+  let status = CIRCUIT_STATUS.OPEN;
+  let currentRatio = 0;
+
+  if (railFaultResult.hasFault) {
+    status = CIRCUIT_STATUS.SHORT;
+    currentRatio = 0;
+  } else if (totalNodes > 0 && connectedNodes > 0 && energizedCount > 0) {
+    const nodeRatio = connectedNodes / totalNodes;
+    const edgeFactor = Math.min(1, energizedCount / Math.max(1, Math.min(totalNodes, edgeMeta.length)));
+    currentRatio = Math.max(0.15, Math.min(1, nodeRatio * 0.8 + edgeFactor * 0.2));
+    status = connectedNodes === totalNodes ? CIRCUIT_STATUS.FLOWING : CIRCUIT_STATUS.PARTIAL;
+  } else {
+    status = CIRCUIT_STATUS.OPEN;
+    currentRatio = 0;
+  }
 
   return {
-    activeEdges,
+    status,
+    currentRatio,
+    currentPercent: Math.round(currentRatio * 100),
+    connectedNodes,
+    totalNodes,
     energizedCount,
-    totalEdges,
-    ratio: totalEdges > 0 ? energizedCount / totalEdges : 0,
+    totalEdges: edgeMeta.length,
+    isFlowing: status === CIRCUIT_STATUS.FLOWING || status === CIRCUIT_STATUS.PARTIAL,
+    isBroken: status === CIRCUIT_STATUS.OPEN,
+    isShort: status === CIRCUIT_STATUS.SHORT,
   };
 }
 
 /**
  * Validate whether a charge node can switch to a target junction.
- * Checks:
- * 1. Valid rail connection exists from node's current junction
- * 2. Target junction is not already occupied by another node
- * 3. Neither the target's horizontal rail nor vertical rail already holds the same charge
- * 4. Optional obstacle gate (rotors/dampeners) is clear
+ * Strictly prevents invalid rail connections, occupied junctions, obstacle blocks,
+ * and identical charges sharing the same horizontal or vertical rail.
  */
 export function validateNodeMove(levelRuntime, node, targetJunctionId, isBlockedByObstacle = false) {
   if (!node || node.junctionId === targetJunctionId) {
@@ -194,7 +290,6 @@ export function validateNodeMove(levelRuntime, node, targetJunctionId, isBlocked
     return { valid: false, reason: 'Invalid junction.' };
   }
 
-  // Enforce: no two identically charged nodes on the same horizontal or vertical rail
   for (const other of levelRuntime.nodes) {
     if (other.id === node.id || other.charge !== node.charge) continue;
     const otherJunction = index.junctions.get(other.junctionId);
@@ -238,7 +333,6 @@ export function evaluateTargetIndicators(levelRuntime, selectedNode, obstacleChe
     const blocked = obstacleCheckFn ? obstacleCheckFn(selectedNode, j) : false;
     const check = validateNodeMove(levelRuntime, selectedNode, j.id, blocked);
 
-    // Show indicators on all connected neighbors + any occupied/same-rail junctions on the same H/V track
     const currentJ = index.junctions.get(selectedNode.junctionId);
     const sharesAxis = currentJ && (j.hId === currentJ.hId || j.vId === currentJ.vId);
     if (isNeighbor || sharesAxis) {

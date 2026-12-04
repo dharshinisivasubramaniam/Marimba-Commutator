@@ -138,6 +138,25 @@ export function checkNodeRotorCollision(node, rotors) {
 }
 
 /**
+ * Check whether any rotating obstacle arm cuts across an electrical rail edge.
+ */
+export function isEdgeCutByRotor(pointA, pointB, rotors) {
+  if (!pointA || !pointB || !rotors || rotors.length === 0) return false;
+  for (const rotor of rotors) {
+    const armStep = (Math.PI * 2) / rotor.armCount;
+    for (let i = 0; i < rotor.armCount; i += 1) {
+      const a = rotor.angle + i * armStep;
+      const tipX = rotor.x + Math.cos(a) * rotor.armLength;
+      const tipY = rotor.y + Math.sin(a) * rotor.armLength;
+      if (segmentsIntersect(pointA.x, pointA.y, pointB.x, pointB.y, rotor.x, rotor.y, tipX, tipY)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Flag rendered rail connections currently intersected by spinning rotor arms.
  */
 export function updateRotorRailIntersections(rotors, renderedConnections) {

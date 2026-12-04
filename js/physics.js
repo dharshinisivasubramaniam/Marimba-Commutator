@@ -1,16 +1,16 @@
 import { SIM_CONFIG } from './config.js';
 import {
   checkNodeRotorCollision,
-  evaluateDcContinuity,
+  isEdgeCutByRotor,
   isJunctionDampened,
   isTransitionBlockedByRotor,
   updateDampenerCollisions,
-  updateRotorRailIntersections,
 } from './collision.js';
 import {
-  evaluateActiveConnections,
+  CIRCUIT_STATUS,
   evaluateRailOccupancy,
   evaluateTargetIndicators,
+  solveCircuitFlow,
   validateNodeMove,
 } from './network.js';
 
@@ -62,6 +62,13 @@ function updateRotors(level, elapsedSeconds, speedMultiplier, dt) {
   }
 }
 
+function applyCircuitStateToManager(stateManager, circuit) {
+  stateManager.circuitStatus = circuit.status;
+  stateManager.flowPercent = circuit.currentPercent;
+  stateManager.connectedNodes = circuit.connectedNodes;
+  stateManager.totalNodes = circuit.totalNodes;
+}
+
 export function stepMenuPhysics(stateManager, level, dt) {
   const rate = stateManager.reducedMotion ? 0.25 : 0.65;
   stateManager.ambientSeconds += dt * rate;
@@ -70,11 +77,11 @@ export function stepMenuPhysics(stateManager, level, dt) {
 
   stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
   const fault = evaluateRailOccupancy(level);
-  const connEval = evaluateActiveConnections(level);
-  updateRotorRailIntersections(level.rotors, level.renderedConnections);
-  const continuity = evaluateDcContinuity(level, fault, connEval);
+  const circuit = solveCircuitFlow(level, fault, (ja, jb) =>
+    isEdgeCutByRotor(ja, jb, level.rotors)
+  );
 
-  stateManager.flowPercent = Math.round(continuity.ratio * 100);
+  applyCircuitStateToManager(stateManager, circuit);
   stateManager.rotorRpm = computeRotorRpm(level, stateManager.rotorSpeedMultiplier);
 }
 
@@ -102,13 +109,11 @@ export function stepPlayingPhysics(stateManager, level, dt) {
       node.x = node.fromX + (node.targetX - node.fromX) * eased;
       node.y = node.fromY + (node.targetY - node.fromY) * eased;
 
-      // Check collision with spinning rotor arms while traveling along rail
       const hitRotor = checkNodeRotorCollision(node, level.rotors);
       if (hitRotor) {
         hitRotor.collisionTimer = 0.4;
         node.isMoving = false;
         node.moveProgress = 1;
-        // Deflect safely back to origin junction (preserving charge restrictions)
         node.junctionId = node.fromJunctionId;
         node.targetX = node.fromX;
         node.targetY = node.fromY;
@@ -170,13 +175,16 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
   }
 
-  // 3. Sweep dampeners & evaluate network occupancy/connections
+  // 3. Sweep dampeners & run state-based electrical circuit solver
   stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
   const fault = evaluateRailOccupancy(level);
   stateManager.activeFault = fault.primaryFault;
-  const connEval = evaluateActiveConnections(level);
-  updateRotorRailIntersections(level.rotors, level.renderedConnections);
-  const continuity = evaluateDcContinuity(level, fault, connEval);
+
+  const prevStatus = stateManager.circuitStatus;
+  const circuit = solveCircuitFlow(level, fault, (ja, jb) =>
+    isEdgeCutByRotor(ja, jb, level.rotors)
+  );
+  applyCircuitStateToManager(stateManager, circuit);
   stateManager.rotorRpm = computeRotorRpm(level, stateManager.rotorSpeedMultiplier);
 
   // 4. Refresh live valid/invalid indicators for selected node
@@ -191,7 +199,8 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     return rotorCollisionOutcome;
   }
 
-  if (fault.hasFault && fault.primaryFault) {
+  // Short circuit: two identical charges on the same rail
+  if (circuit.status === CIRCUIT_STATUS.SHORT && fault.primaryFault) {
     stateManager.stability = Math.max(
       0,
       stateManager.stability - SIM_CONFIG.FAULT_STABILITY_DRAIN * dt
@@ -210,22 +219,46 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     return { event: 'FAULT_ACTIVE', fault: fault.primaryFault };
   }
 
-  if (continuity.isFlowing) {
+  // Broken circuit: zero closed (+) <-> (-) electrical paths
+  if (circuit.status === CIRCUIT_STATUS.OPEN) {
+    stateManager.stability = Math.max(
+      0,
+      stateManager.stability - SIM_CONFIG.BROKEN_CIRCUIT_STABILITY_DRAIN * dt
+    );
+    if (stateManager.stability <= 0) {
+      stateManager.lives = Math.max(0, stateManager.lives - 1);
+      if (stateManager.lives <= 0) {
+        return {
+          event: 'GAME_OVER',
+          reason: 'Broken DC circuit — no continuous + to − path remained.',
+        };
+      }
+      stateManager.stability = 100;
+      return { event: 'BROKEN_LIFE_LOST', lives: stateManager.lives };
+    }
+    if (prevStatus !== CIRCUIT_STATUS.OPEN) {
+      return { event: 'CIRCUIT_BROKEN' };
+    }
+    return { event: 'CIRCUIT_OPEN_ACTIVE' };
+  }
+
+  // Healthy DC flow (FLOWING or PARTIAL)
+  if (circuit.isFlowing) {
     stateManager.stability = Math.min(
       100,
       stateManager.stability + SIM_CONFIG.FLOW_STABILITY_REGEN * dt
     );
-    const flowGain = dt * (0.65 + 0.35 * continuity.ratio);
+    const flowGain = dt * (0.45 + 0.55 * circuit.currentRatio);
     stateManager.flowProgressSeconds = Math.min(
       level.targetFlowSeconds,
       stateManager.flowProgressSeconds + flowGain
     );
-    stateManager.flowPercent = Math.min(
+    stateManager.stageSyncPercent = Math.min(
       100,
       Math.round((stateManager.flowProgressSeconds / Math.max(1, level.targetFlowSeconds)) * 100)
     );
 
-    stateManager.scoreRemainder += dt * SIM_CONFIG.FLOW_SCORE_PER_SEC * continuity.ratio;
+    stateManager.scoreRemainder += dt * SIM_CONFIG.FLOW_SCORE_PER_SEC * circuit.currentRatio;
     if (stateManager.scoreRemainder >= 1) {
       const whole = Math.floor(stateManager.scoreRemainder);
       stateManager.score += whole;
@@ -233,7 +266,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
 
     if (stateManager.flowProgressSeconds >= level.targetFlowSeconds) {
-      stateManager.flowPercent = 100;
+      stateManager.stageSyncPercent = 100;
       return { event: 'LEVEL_COMPLETE' };
     }
   }
@@ -243,8 +276,6 @@ export function stepPlayingPhysics(stateManager, level, dt) {
 
 /**
  * Execute mallet-controlled node switching onto a target junction.
- * Transit speed adapts cleanly with rotor timing multiplier, and all
- * charge restrictions are strictly enforced before departing.
  */
 export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   if (!node) return { valid: false, reason: 'No node selected.' };
@@ -323,14 +354,18 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   stateManager.comboStreak += 1;
   stateManager.score += SIM_CONFIG.ROTOR_INDEX_SCORE;
 
-  evaluateRailOccupancy(level);
-  evaluateActiveConnections(level);
+  const fault = evaluateRailOccupancy(level);
+  const circuit = solveCircuitFlow(level, fault, (ja, jb) =>
+    isEdgeCutByRotor(ja, jb, level.rotors)
+  );
+  applyCircuitStateToManager(stateManager, circuit);
 
   return {
     valid: true,
     noteHz: malletBar ? malletBar.noteHz : 329.63,
     node,
     junction: targetJunction,
+    circuit,
   };
 }
 
@@ -351,8 +386,7 @@ export function spawnInteractionEffect(level, { x, y, kind = 'success' }) {
 }
 
 /**
- * Resolve the nearest junction along the cardinal direction (dx, dy) from a node's
- * current junction, preferring directly connected rail neighbors.
+ * Resolve the nearest junction along the cardinal direction (dx, dy).
  */
 export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
   const fromJ = level.junctions.find((j) => j.id === fromJunctionId);
@@ -366,7 +400,6 @@ export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
     const vx = j.x - fromJ.x;
     const vy = j.y - fromJ.y;
 
-    // Must lie along the requested cardinal axis
     if (dx !== 0) {
       if (Math.abs(vy) > 12 || vx * dx <= 12) continue;
     } else if (dy !== 0) {

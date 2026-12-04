@@ -1,5 +1,6 @@
 import { GAME_STATES, SIM_CONFIG } from './config.js';
 import { LEVELS } from './levels.js';
+import { CIRCUIT_STATUS } from './network.js';
 
 const VALID_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: new Set([GAME_STATES.PLAYING]),
@@ -31,6 +32,10 @@ export class GameStateManager {
     this.maxLives = SIM_CONFIG.MAX_LIVES;
     this.stability = 100;
     this.flowPercent = 0;
+    this.stageSyncPercent = 0;
+    this.circuitStatus = CIRCUIT_STATUS.FLOWING;
+    this.connectedNodes = level.nodes.length;
+    this.totalNodes = level.nodes.length;
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = 10;
     this.rotorRpm = 0;
@@ -71,6 +76,10 @@ export class GameStateManager {
     this.lives = this.maxLives;
     this.stability = 100;
     this.flowPercent = 0;
+    this.stageSyncPercent = 0;
+    this.circuitStatus = CIRCUIT_STATUS.FLOWING;
+    this.connectedNodes = level.nodes.length;
+    this.totalNodes = level.nodes.length;
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = level.targetFlowSeconds;
     this.stageTimerSeconds = 0;
@@ -87,6 +96,10 @@ export class GameStateManager {
     this.stageTimerSeconds = 0;
     this.stability = 100;
     this.lives = this.maxLives;
+    this.stageSyncPercent = 0;
+    this.circuitStatus = CIRCUIT_STATUS.FLOWING;
+    this.connectedNodes = level.nodes.length;
+    this.totalNodes = level.nodes.length;
     this.activeFault = null;
     this.faultReason = '';
   }
@@ -106,6 +119,10 @@ export class GameStateManager {
       maxLives: this.maxLives,
       stability: Math.round(this.stability),
       flowPercent: this.flowPercent,
+      stageSyncPercent: this.stageSyncPercent,
+      circuitStatus: this.circuitStatus,
+      connectedNodes: this.connectedNodes,
+      totalNodes: this.totalNodes,
       rotorRpm: this.rotorRpm,
       rotorSpeedMultiplier: this.rotorSpeedMultiplier,
       timerSeconds: this.stageTimerSeconds,
