@@ -1,6 +1,8 @@
 import { SIM_CONFIG } from './config.js';
 import {
+  checkNodeOverlapCollision,
   checkNodeRotorCollision,
+  findActiveDampenerAtNode,
   isEdgeCutByRotor,
   isJunctionDampened,
   isJunctionTelegraphing,
@@ -23,8 +25,83 @@ function smoothstep(t) {
 }
 
 /**
- * Compute average effective rotor RPM from active rotors.
+ * Deduplicate collision events using per-hazard cooldown keys.
  */
+function canTriggerCollision(level, key) {
+  if (!level.collisionCooldowns) return true;
+  return (level.collisionCooldowns.get(key) || 0) <= 0;
+}
+
+function markCollisionCooldown(level, key, duration = SIM_CONFIG.NODE_COLLISION_COOLDOWN) {
+  if (!level.collisionCooldowns) return;
+  level.collisionCooldowns.set(key, duration);
+}
+
+function tickCollisionCooldowns(level, dt) {
+  if (!level.collisionCooldowns) return;
+  for (const [key, remaining] of level.collisionCooldowns.entries()) {
+    const next = remaining - dt;
+    if (next <= 0) {
+      level.collisionCooldowns.delete(key);
+    } else {
+      level.collisionCooldowns.set(key, next);
+    }
+  }
+}
+
+/**
+ * Apply an atomic rule-violation penalty to score, stability, and lives,
+ * honoring post-life-loss grace periods to prevent repeated penalties.
+ */
+function applyRulePenalty(stateManager, stabilityDrain, scorePenalty, gameOverReason) {
+  stateManager.comboStreak = 0;
+  if (scorePenalty > 0) {
+    stateManager.score = Math.max(0, stateManager.score - scorePenalty);
+  }
+
+  if (stateManager.lifeGraceSeconds > 0) {
+    return { lifeLost: false, gameOver: false, graceBlocked: true };
+  }
+
+  stateManager.stability = Math.max(0, stateManager.stability - stabilityDrain);
+  if (stateManager.stability <= 0) {
+    stateManager.lives = Math.max(0, stateManager.lives - 1);
+    if (stateManager.lives <= 0) {
+      return { lifeLost: true, gameOver: true, reason: gameOverReason };
+    }
+    stateManager.stability = 100;
+    stateManager.lifeGraceSeconds = SIM_CONFIG.LIFE_LOSS_GRACE_SECONDS;
+    return { lifeLost: true, gameOver: false, lives: stateManager.lives };
+  }
+
+  return { lifeLost: false, gameOver: false };
+}
+
+/**
+ * Safely revert a colliding moving node back to its origin junction.
+ */
+function deflectNodeToOrigin(level, node) {
+  const impactX = node.x;
+  const impactY = node.y;
+  node.isMoving = false;
+  node.moveProgress = 1;
+  node.junctionId = node.fromJunctionId;
+  node.targetX = node.fromX;
+  node.targetY = node.fromY;
+  node.x = node.fromX;
+  node.y = node.fromY;
+  node.rejectTimer = 0.42;
+  node.hitCooldown = SIM_CONFIG.NODE_COLLISION_COOLDOWN;
+
+  spawnInteractionEffect(level, {
+    x: impactX,
+    y: impactY,
+    toX: node.fromX,
+    toY: node.fromY,
+    kind: 'collision',
+  });
+}
+
 export function computeRotorRpm(level, speedMultiplier = 1.0) {
   if (!level || !level.rotors || level.rotors.length === 0) return 0;
   let total = 0;
@@ -39,10 +116,6 @@ export function computeRotorRpm(level, speedMultiplier = 1.0) {
   return avg > 0 ? Math.max(6, Math.round(((avg * 60) / TWO_PI) * 10)) : 0;
 }
 
-/**
- * Update rotor angular velocities (with configurable speed multiplier & wave modulation)
- * and advance rotor angles smoothly via delta time.
- */
 function updateRotors(level, elapsedSeconds, speedMultiplier, dt) {
   const speedAlpha = 1 - Math.exp(-SIM_CONFIG.ROTOR_SPEED_SMOOTHING * dt);
 
@@ -95,74 +168,126 @@ export function stepPlayingPhysics(stateManager, level, dt) {
   stateManager.stageTimerSeconds += dt;
   stateManager.beatClockSeconds += dt * stateManager.rotorSpeedMultiplier;
 
-  // 1. Update rotor angular physics
-  updateRotors(level, stateManager.ambientSeconds, stateManager.rotorSpeedMultiplier, dt);
+  if (stateManager.lifeGraceSeconds > 0) {
+    stateManager.lifeGraceSeconds = Math.max(0, stateManager.lifeGraceSeconds - dt);
+  }
+  tickCollisionCooldowns(level, dt);
 
-  // 2. Advance timed node transit & detect mid-transit rotor collisions
-  let rotorCollisionOutcome = null;
+  // 1. Update rotor & dampener kinematics first so collision detection uses current positions
+  updateRotors(level, stateManager.ambientSeconds, stateManager.rotorSpeedMultiplier, dt);
+  const dampState = updateDampenerCollisions(level, stateManager.beatClockSeconds);
+  stateManager.anyRotorDampened = dampState.anyNodeDampened;
+  stateManager.anyDampenerActive = dampState.anyActive;
+  stateManager.anyDampenerTelegraphing = dampState.anyTelegraphing;
+
+  // 2. Advance timed node transit & resolve sprite collisions (at most 1 penalty event per frame)
+  let frameCollisionOutcome = null;
 
   for (const node of level.nodes) {
     if (node.rejectTimer > 0) {
       node.rejectTimer = Math.max(0, node.rejectTimer - dt);
     }
+    if (node.hitCooldown > 0) {
+      node.hitCooldown = Math.max(0, node.hitCooldown - dt);
+    }
 
-    if (node.isMoving) {
-      node.moveProgress = Math.min(
-        1,
-        node.moveProgress + dt / Math.max(0.08, node.transitDuration)
-      );
-      const eased = smoothstep(node.moveProgress);
-      node.x = node.fromX + (node.targetX - node.fromX) * eased;
-      node.y = node.fromY + (node.targetY - node.fromY) * eased;
+    if (!node.isMoving) continue;
 
-      const hitRotor = checkNodeRotorCollision(node, level.rotors);
-      if (hitRotor) {
-        hitRotor.collisionTimer = 0.4;
-        node.isMoving = false;
-        node.moveProgress = 1;
-        node.junctionId = node.fromJunctionId;
-        node.targetX = node.fromX;
-        node.targetY = node.fromY;
-        node.x = node.fromX;
-        node.y = node.fromY;
-        node.rejectTimer = 0.42;
+    node.moveProgress = Math.min(
+      1,
+      node.moveProgress + dt / Math.max(0.08, node.transitDuration)
+    );
+    const eased = smoothstep(node.moveProgress);
+    node.x = node.fromX + (node.targetX - node.fromX) * eased;
+    node.y = node.fromY + (node.targetY - node.fromY) * eased;
 
-        stateManager.comboStreak = 0;
-        stateManager.stability = Math.max(
-          0,
-          stateManager.stability - SIM_CONFIG.ROTOR_COLLISION_STABILITY_PENALTY
+    // Check simultaneous hazards cleanly: Rotor -> Node Overlap -> Active Dampener
+    const nodeReady = node.hitCooldown <= 0;
+    const hitRotor = checkNodeRotorCollision(node, level.rotors);
+    const overlapNode = !hitRotor ? checkNodeOverlapCollision(node, level.nodes) : null;
+    const activeDamp =
+      !hitRotor && !overlapNode ? findActiveDampenerAtNode(node, level) : null;
+
+    if (hitRotor) {
+      const key = `rotor:${hitRotor.id}:${node.id}`;
+      hitRotor.collisionTimer = 0.42;
+      deflectNodeToOrigin(level, node);
+
+      if (!frameCollisionOutcome && nodeReady && canTriggerCollision(level, key)) {
+        markCollisionCooldown(level, key);
+        const pen = applyRulePenalty(
+          stateManager,
+          SIM_CONFIG.ROTOR_COLLISION_STABILITY_PENALTY,
+          SIM_CONFIG.RULE_VIOLATION_SCORE_PENALTY,
+          `Rotor ${hitRotor.label} impact drained final resonance life.`
         );
-
-        if (stateManager.stability <= 0) {
-          stateManager.lives = Math.max(0, stateManager.lives - 1);
-          if (stateManager.lives <= 0) {
-            rotorCollisionOutcome = {
-              event: 'GAME_OVER',
-              reason: `Rotor ${hitRotor.label} impact drained final resonance life.`,
-            };
-          } else {
-            stateManager.stability = 100;
-            rotorCollisionOutcome = {
-              event: 'ROTOR_COLLISION_LIFE_LOST',
-              rotor: hitRotor,
-              lives: stateManager.lives,
-            };
-          }
-        } else {
-          rotorCollisionOutcome = {
-            event: 'ROTOR_COLLISION',
+        if (pen.gameOver) {
+          frameCollisionOutcome = { event: 'GAME_OVER', reason: pen.reason };
+        } else if (pen.lifeLost) {
+          frameCollisionOutcome = {
+            event: 'ROTOR_COLLISION_LIFE_LOST',
             rotor: hitRotor,
+            lives: pen.lives,
+          };
+        } else {
+          frameCollisionOutcome = { event: 'ROTOR_COLLISION', rotor: hitRotor, node };
+        }
+      }
+    } else if (overlapNode) {
+      const key = `overlap:${[node.id, overlapNode.id].sort().join(':')}`;
+      overlapNode.rejectTimer = 0.3;
+      deflectNodeToOrigin(level, node);
+
+      if (!frameCollisionOutcome && nodeReady && canTriggerCollision(level, key)) {
+        markCollisionCooldown(level, key);
+        const pen = applyRulePenalty(
+          stateManager,
+          SIM_CONFIG.OVERLAP_STABILITY_PENALTY,
+          SIM_CONFIG.RULE_VIOLATION_SCORE_PENALTY,
+          'Node overlap collision drained final resonance life.'
+        );
+        if (pen.gameOver) {
+          frameCollisionOutcome = { event: 'GAME_OVER', reason: pen.reason };
+        } else {
+          frameCollisionOutcome = {
+            event: 'NODE_OVERLAP',
             node,
+            other: overlapNode,
+            lifeLost: pen.lifeLost,
+            lives: pen.lives,
           };
         }
-      } else if (node.moveProgress >= 1) {
-        node.isMoving = false;
-        node.x = node.targetX;
-        node.y = node.targetY;
-        node.fromX = node.targetX;
-        node.fromY = node.targetY;
-        node.fromJunctionId = node.junctionId;
       }
+    } else if (activeDamp) {
+      const key = `damp-transit:${activeDamp.id}:${node.id}`;
+      deflectNodeToOrigin(level, node);
+
+      if (!frameCollisionOutcome && nodeReady && canTriggerCollision(level, key)) {
+        markCollisionCooldown(level, key);
+        const pen = applyRulePenalty(
+          stateManager,
+          SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY * 0.7,
+          SIM_CONFIG.RULE_VIOLATION_SCORE_PENALTY,
+          'Active acoustic dampener deflected switching node.'
+        );
+        if (pen.gameOver) {
+          frameCollisionOutcome = { event: 'GAME_OVER', reason: pen.reason };
+        } else {
+          frameCollisionOutcome = {
+            event: 'DAMPENER_DEFLECT',
+            node,
+            lifeLost: pen.lifeLost,
+            lives: pen.lives,
+          };
+        }
+      }
+    } else if (node.moveProgress >= 1) {
+      node.isMoving = false;
+      node.x = node.targetX;
+      node.y = node.targetY;
+      node.fromX = node.targetX;
+      node.fromY = node.targetY;
+      node.fromJunctionId = node.junctionId;
     }
   }
 
@@ -181,11 +306,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
   }
 
-  // 3. Sweep dampeners (synchronized to rotor beat clock) & run circuit solver
-  const dampState = updateDampenerCollisions(level, stateManager.beatClockSeconds);
-  stateManager.anyRotorDampened = dampState.anyNodeDampened;
-  stateManager.anyDampenerActive = dampState.anyActive;
-  stateManager.anyDampenerTelegraphing = dampState.anyTelegraphing;
+  // 3. Re-evaluate rail occupancy & circuit flow after any deflections
   const fault = evaluateRailOccupancy(level);
   stateManager.activeFault = fault.primaryFault;
 
@@ -201,49 +322,46 @@ export function stepPlayingPhysics(stateManager, level, dt) {
   evaluateTargetIndicators(level, selectedNode, (node, targetJ) => {
     const blockedRotor = isTransitionBlockedByRotor(node, targetJ, level.rotors);
     const blockedDamp = node.isDampened || isJunctionDampened(targetJ, level.dampeners);
-    return blockedRotor || blockedDamp;
+    const overlapAtTarget = checkNodeOverlapCollision(
+      { id: node.id, junctionId: targetJ.id, x: targetJ.x, y: targetJ.y },
+      level.nodes
+    );
+    return blockedRotor || blockedDamp || Boolean(overlapAtTarget);
   });
 
-  if (rotorCollisionOutcome) {
-    return rotorCollisionOutcome;
+  if (frameCollisionOutcome) {
+    return frameCollisionOutcome;
   }
 
-  // Short circuit: two identical charges on the same rail
+  // 5. Continuous circuit rule enforcement (Short Circuit / Broken Circuit / Flow)
   if (circuit.status === CIRCUIT_STATUS.SHORT && fault.primaryFault) {
-    stateManager.stability = Math.max(
+    const pen = applyRulePenalty(
+      stateManager,
+      SIM_CONFIG.FAULT_STABILITY_DRAIN * dt,
       0,
-      stateManager.stability - SIM_CONFIG.FAULT_STABILITY_DRAIN * dt
+      `Same-charge (${fault.primaryFault.charge}) short on ${fault.primaryFault.railLabel}.`
     );
-    if (stateManager.stability <= 0) {
-      stateManager.lives = Math.max(0, stateManager.lives - 1);
-      if (stateManager.lives <= 0) {
-        return {
-          event: 'GAME_OVER',
-          reason: `Same-charge (${fault.primaryFault.charge}) short on ${fault.primaryFault.railLabel}.`,
-        };
-      }
-      stateManager.stability = 100;
-      return { event: 'LIFE_LOST', fault: fault.primaryFault, lives: stateManager.lives };
+    if (pen.gameOver) {
+      return { event: 'GAME_OVER', reason: pen.reason };
+    }
+    if (pen.lifeLost) {
+      return { event: 'LIFE_LOST', fault: fault.primaryFault, lives: pen.lives };
     }
     return { event: 'FAULT_ACTIVE', fault: fault.primaryFault };
   }
 
-  // Broken circuit: zero closed (+) <-> (-) electrical paths
   if (circuit.status === CIRCUIT_STATUS.OPEN) {
-    stateManager.stability = Math.max(
+    const pen = applyRulePenalty(
+      stateManager,
+      SIM_CONFIG.BROKEN_CIRCUIT_STABILITY_DRAIN * dt,
       0,
-      stateManager.stability - SIM_CONFIG.BROKEN_CIRCUIT_STABILITY_DRAIN * dt
+      'Broken DC circuit — no continuous + to − path remained.'
     );
-    if (stateManager.stability <= 0) {
-      stateManager.lives = Math.max(0, stateManager.lives - 1);
-      if (stateManager.lives <= 0) {
-        return {
-          event: 'GAME_OVER',
-          reason: 'Broken DC circuit — no continuous + to − path remained.',
-        };
-      }
-      stateManager.stability = 100;
-      return { event: 'BROKEN_LIFE_LOST', lives: stateManager.lives };
+    if (pen.gameOver) {
+      return { event: 'GAME_OVER', reason: pen.reason };
+    }
+    if (pen.lifeLost) {
+      return { event: 'BROKEN_LIFE_LOST', lives: pen.lives };
     }
     if (prevStatus !== CIRCUIT_STATUS.OPEN) {
       return { event: 'CIRCUIT_BROKEN' };
@@ -251,7 +369,6 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     return { event: 'CIRCUIT_OPEN_ACTIVE' };
   }
 
-  // Healthy DC flow (FLOWING or PARTIAL)
   if (circuit.isFlowing) {
     stateManager.stability = Math.min(
       100,
@@ -284,38 +401,45 @@ export function stepPlayingPhysics(stateManager, level, dt) {
 }
 
 /**
- * Execute mallet-controlled node switching onto a target junction.
+ * Execute mallet-controlled node switching with duplicate-penalty protection
+ * and immediate DC flow, score, and life updates.
  */
 export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   if (!node) return { valid: false, reason: 'No node selected.' };
 
   if (node.isMoving) {
-    return { valid: false, reason: 'Node is currently switching rails.' };
+    return { valid: false, reason: 'Node is currently switching rails.', suppressedPenalty: true };
   }
 
   if (node.isDampened) {
     node.rejectTimer = 0.35;
-    stateManager.comboStreak = 0;
-    stateManager.stability = Math.max(
-      0,
-      stateManager.stability - SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY
+    const key = `damp-tap:${node.activeDampenerId || 'any'}:${node.id}`;
+    if (!canTriggerCollision(level, key)) {
+      return {
+        valid: false,
+        dampened: true,
+        suppressedPenalty: true,
+        reason: 'Acoustic dampener active — wait for sweep to clear.',
+      };
+    }
+
+    markCollisionCooldown(level, key);
+    const pen = applyRulePenalty(
+      stateManager,
+      SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY,
+      SIM_CONFIG.RULE_VIOLATION_SCORE_PENALTY,
+      'Acoustic dampener lockout drained final resonance life.'
     );
-    if (stateManager.stability <= 0) {
-      stateManager.lives = Math.max(0, stateManager.lives - 1);
-      if (stateManager.lives <= 0) {
-        return {
-          valid: false,
-          gameOver: true,
-          reason: 'Acoustic dampener lockout drained final resonance life.',
-        };
-      }
-      stateManager.stability = 100;
+    if (pen.gameOver) {
+      return { valid: false, gameOver: true, reason: pen.reason };
+    }
+    if (pen.lifeLost) {
       return {
         valid: false,
         dampened: true,
         lifeLost: true,
-        lives: stateManager.lives,
-        reason: `Acoustic dampener active! Lives remaining: ${stateManager.lives}`,
+        lives: pen.lives,
+        reason: `Acoustic dampener active! Lives remaining: ${pen.lives}`,
       };
     }
     return {
@@ -330,39 +454,48 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
     return { valid: false, reason: 'Invalid rail junction.' };
   }
 
+  // Prevent switching onto a junction near an active moving node
+  const virtualProbe = { id: node.id, junctionId: targetJunction.id, x: targetJunction.x, y: targetJunction.y };
+  const overlapAtTarget = checkNodeOverlapCollision(virtualProbe, level.nodes);
   const targetDampened = isJunctionDampened(targetJunction, level.dampeners);
   const blockedByRotor = isTransitionBlockedByRotor(node, targetJunction, level.rotors);
+
   const check = validateNodeMove(
     level,
     node,
     targetJunctionId,
-    blockedByRotor || targetDampened
+    blockedByRotor || targetDampened || Boolean(overlapAtTarget)
   );
 
   if (!check.valid) {
     node.rejectTimer = 0.35;
     if (targetDampened) {
-      stateManager.comboStreak = 0;
-      stateManager.stability = Math.max(
-        0,
-        stateManager.stability - SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY * 0.6
+      const key = `damp-target:${targetJunction.id}:${node.id}`;
+      if (!canTriggerCollision(level, key)) {
+        return {
+          valid: false,
+          dampened: true,
+          suppressedPenalty: true,
+          reason: 'Mistimed — target rail clamped by active dampener!',
+        };
+      }
+      markCollisionCooldown(level, key);
+      const pen = applyRulePenalty(
+        stateManager,
+        SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY * 0.6,
+        SIM_CONFIG.RULE_VIOLATION_SCORE_PENALTY,
+        'Mistimed adjustment into active dampener drained final resonance life.'
       );
-      if (stateManager.stability <= 0) {
-        stateManager.lives = Math.max(0, stateManager.lives - 1);
-        if (stateManager.lives <= 0) {
-          return {
-            valid: false,
-            gameOver: true,
-            reason: 'Mistimed adjustment into active dampener drained final resonance life.',
-          };
-        }
-        stateManager.stability = 100;
+      if (pen.gameOver) {
+        return { valid: false, gameOver: true, reason: pen.reason };
+      }
+      if (pen.lifeLost) {
         return {
           valid: false,
           dampened: true,
           lifeLost: true,
-          lives: stateManager.lives,
-          reason: `Mistimed dampener entry! Lives remaining: ${stateManager.lives}`,
+          lives: pen.lives,
+          reason: `Mistimed dampener entry! Lives remaining: ${pen.lives}`,
         };
       }
       return {
@@ -371,7 +504,11 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
         reason: 'Mistimed — target rail clamped by active dampener!',
       };
     }
-    return { valid: false, reason: check.reason };
+
+    const reason = overlapAtTarget && !blockedByRotor
+      ? `Target occupied by ${overlapAtTarget.charge} node.`
+      : check.reason;
+    return { valid: false, reason };
   }
 
   const clutchWindow =
@@ -425,24 +562,24 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
 }
 
 /**
- * Spawn a short-lived visual feedback ripple on the Canvas.
+ * Spawn a short-lived visual feedback ripple or collision rebound trail on the Canvas.
  */
-export function spawnInteractionEffect(level, { x, y, kind = 'success' }) {
+export function spawnInteractionEffect(level, { x, y, toX = null, toY = null, kind = 'success' }) {
   if (!level || !level.effects) return;
+  const duration = kind === 'collision' ? 0.48 : kind === 'fail' ? 0.36 : 0.42;
   level.effects.push({
     x,
     y,
+    toX,
+    toY,
     kind,
     startRadius: kind === 'select' ? 14 : 18,
-    endRadius: kind === 'select' ? 36 : 48,
-    duration: kind === 'fail' ? 0.36 : 0.42,
-    remaining: kind === 'fail' ? 0.36 : 0.42,
+    endRadius: kind === 'collision' ? 54 : kind === 'select' ? 36 : 48,
+    duration,
+    remaining: duration,
   });
 }
 
-/**
- * Resolve the nearest junction along the cardinal direction (dx, dy).
- */
 export function findJunctionInDirection(level, fromJunctionId, dx, dy) {
   const fromJ = level.junctions.find((j) => j.id === fromJunctionId);
   if (!fromJ) return null;

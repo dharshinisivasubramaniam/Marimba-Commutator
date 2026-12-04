@@ -1,5 +1,6 @@
 import { GAME_STATES, ROTOR_SPEED_PRESETS, SIM_CONFIG } from './config.js';
 import {
+  checkNodeOverlapCollision,
   findJunctionAtPoint,
   findMalletBarAtPoint,
   findNodeAtPoint,
@@ -423,7 +424,11 @@ export class GameEngine {
     evaluateTargetIndicators(this.level, selectedNode, (node, targetJ) => {
       const blockedRotor = isTransitionBlockedByRotor(node, targetJ, this.level.rotors);
       const blockedDamp = node.isDampened || isJunctionDampened(targetJ, this.level.dampeners);
-      return blockedRotor || blockedDamp;
+      const overlapAtTarget = checkNodeOverlapCollision(
+        { id: node.id, junctionId: targetJ.id, x: targetJ.x, y: targetJ.y },
+        this.level.nodes
+      );
+      return blockedRotor || blockedDamp || Boolean(overlapAtTarget);
     });
   }
 
@@ -468,6 +473,32 @@ export class GameEngine {
         `Rotor ${outcome.rotor.label} impact! Lives remaining: ${outcome.lives}`,
         true
       );
+      this._refreshIndicators();
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.event === 'NODE_OVERLAP') {
+      if (outcome.lifeLost) {
+        this.audio.playFaultAlert();
+        this.onToast?.(`Node overlap collision! Lives remaining: ${outcome.lives}`, true);
+      } else {
+        this.audio.playDampenedThud();
+        this.onToast?.('Nodes cannot overlap on the same rail junction!', true);
+      }
+      this._refreshIndicators();
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.event === 'DAMPENER_DEFLECT') {
+      if (outcome.lifeLost) {
+        this.audio.playFaultAlert();
+        this.onToast?.(`Dampener clamp deflection! Lives remaining: ${outcome.lives}`, true);
+      } else {
+        this.audio.playDampenedThud();
+        this.onToast?.('Active dampener clamped rail — node deflected!', true);
+      }
       this._refreshIndicators();
       this._emitHudUpdate();
       return;

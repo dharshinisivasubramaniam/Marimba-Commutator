@@ -666,6 +666,7 @@ export function createLevelRuntime(levelId) {
     renderedConnections: [],
     targetIndicators: [],
     effects: [],
+    collisionCooldowns: new Map(),
     selectedNodeId: null,
     nodes: blueprint.nodes.map((n) => {
       const j = jMap.get(n.junctionId) || junctions[0];
@@ -683,7 +684,10 @@ export function createLevelRuntime(levelId) {
         transitDuration: 0.28,
         isHovered: false,
         isDampened: false,
+        isDampenerTelegraphing: false,
+        activeDampenerId: null,
         rejectTimer: 0,
+        hitCooldown: 0,
       };
     }),
     malletBars,

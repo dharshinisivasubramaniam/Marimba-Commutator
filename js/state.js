@@ -47,6 +47,7 @@ export class GameStateManager {
     this.anyRotorDampened = false;
     this.anyDampenerActive = false;
     this.anyDampenerTelegraphing = false;
+    this.lifeGraceSeconds = 0;
     this.activeFault = null;
     this.faultReason = '';
     this.reducedMotion = false;
@@ -91,6 +92,7 @@ export class GameStateManager {
     this.anyRotorDampened = false;
     this.anyDampenerActive = false;
     this.anyDampenerTelegraphing = false;
+    this.lifeGraceSeconds = 0;
     this.activeFault = null;
     this.faultReason = '';
   }
@@ -106,6 +108,7 @@ export class GameStateManager {
     this.circuitStatus = CIRCUIT_STATUS.FLOWING;
     this.connectedNodes = level.nodes.length;
     this.totalNodes = level.nodes.length;
+    this.lifeGraceSeconds = 0;
     this.activeFault = null;
     this.faultReason = '';
   }

@@ -761,7 +761,18 @@ export class Renderer {
         ctx.stroke();
       }
 
-      if (fx.kind === 'fail') {
+      if (fx.kind === 'collision' && fx.toX !== null && fx.toY !== null) {
+        ctx.strokeStyle = `rgba(239, 100, 97, ${(alpha * 0.78).toFixed(3)})`;
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(fx.x, fx.y);
+        ctx.lineTo(fx.toX, fx.toY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (fx.kind === 'fail' || fx.kind === 'collision') {
         ctx.strokeStyle = `rgba(239, 100, 97, ${(alpha * 0.85).toFixed(3)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
