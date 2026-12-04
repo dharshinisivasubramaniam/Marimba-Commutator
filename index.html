@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#12141a" />
+  <title>Marimba Commutator</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell" data-game-state="MENU">
+    <!-- Top HUD -->
+    <header class="hud" aria-label="Game status and controls">
+      <div class="hud__group hud__identity">
+        <span class="hud__eyebrow" id="hud-amphitheater">Amphitheater I</span>
+        <h1 class="hud__title" id="hud-level-name">Overture Hall</h1>
+      </div>
+
+      <div class="hud__group hud__telemetry">
+        <div class="telemetry-pill" title="DC Flow Continuity">
+          <span class="telemetry-pill__label">DC Flow</span>
+          <div class="flow-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-flow-bar-wrap">
+            <div class="flow-meter__fill" id="hud-flow-bar"></div>
+          </div>
+          <span class="telemetry-pill__value" id="hud-flow-value">0%</span>
+        </div>
+
+        <div class="telemetry-pill" title="Circuit Stability">
+          <span class="telemetry-pill__label">Stability</span>
+          <span class="telemetry-pill__value" id="hud-stability-value">100%</span>
+        </div>
+
+        <div class="telemetry-pill telemetry-pill--compact" title="Stage Progress">
+          <span class="telemetry-pill__label">Stage</span>
+          <span class="telemetry-pill__value" id="hud-stage-value">1 / 8</span>
+        </div>
+      </div>
+
+      <div class="hud__group hud__actions">
+        <button type="button" class="icon-btn" id="btn-mute" aria-label="Toggle audio" title="Toggle Audio (M)">
+          <span class="icon-btn__glyph" id="btn-mute-icon">♪</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-restart-hud" aria-label="Restart stage" title="Restart Stage (R)">
+          <span class="icon-btn__glyph">↻</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-pause" aria-label="Pause game" title="Pause (Space / Esc)">
+          <span class="icon-btn__glyph">❚❚</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-Screen Canvas Stage -->
+    <main class="stage-wrap" id="stage-wrap">
+      <canvas id="game-canvas" aria-label="Marimba Commutator playfield"></canvas>
+
+      <!-- Subtle live status banner inside canvas frame -->
+      <div class="stage-toast" id="stage-toast" aria-live="polite"></div>
+
+      <!-- MENU OVERLAY -->
+      <section class="overlay overlay--menu" id="overlay-menu" aria-labelledby="menu-title">
+        <div class="panel panel--wide">
+          <div class="panel__header">
+            <span class="badge badge--brass">Percussion Commutator Network</span>
+            <h2 class="panel__title" id="menu-title">Marimba Commutator</h2>
+            <p class="panel__subtitle">
+              Keep continuous DC flowing across spinning mallet-pitch rotors. Prevent matching charges
+              from sharing a rail and time adjustments around sweeping acoustic dampeners.
+            </p>
+          </div>
+
+          <div class="legend-row" aria-label="Core mechanics legend">
+            <div class="legend-chip">
+              <span class="dot dot--pos"></span>
+              <span>Positive Node (+)</span>
+            </div>
+            <div class="legend-chip">
+              <span class="dot dot--neg"></span>
+              <span>Negative Node (−)</span>
+            </div>
+            <div class="legend-chip">
+              <span class="dot dot--dampener"></span>
+              <span>Acoustic Dampener</span>
+            </div>
+            <div class="legend-chip">
+              <span class="dot dot--flow"></span>
+              <span>Continuous DC Rail</span>
+            </div>
+          </div>
+
+          <div class="level-section">
+            <div class="level-section__head">
+              <span class="level-section__label">Amphitheater Circuit (8 Stages)</span>
+              <span class="level-section__hint" id="menu-selected-summary">Select a stage to begin</span>
+            </div>
+            <div class="level-grid" id="level-grid" role="list"></div>
+          </div>
+
+          <div class="panel__footer">
+            <button type="button" class="btn btn--primary" id="btn-start-game">Launch Stage</button>
+            <button type="button" class="btn btn--ghost" id="btn-menu-audio">Sound: On</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAUSED OVERLAY -->
+      <section class="overlay overlay--paused" id="overlay-paused" aria-labelledby="paused-title" hidden>
+        <div class="panel panel--compact">
+          <span class="badge badge--slate">Resonance Held</span>
+          <h2 class="panel__title" id="paused-title">Paused</h2>
+          <p class="panel__subtitle" id="paused-stage-label">Stage 1 — Overture Hall</p>
+          <div class="panel__stack">
+            <button type="button" class="btn btn--primary" id="btn-resume">Resume</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-restart">Restart Stage</button>
+            <button type="button" class="btn btn--ghost" id="btn-paused-menu">Amphitheater Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- LEVEL COMPLETE OVERLAY -->
+      <section class="overlay overlay--complete" id="overlay-complete" aria-labelledby="complete-title" hidden>
+        <div class="panel panel--compact">
+          <span class="badge badge--emerald">Harmonic Continuity Locked</span>
+          <h2 class="panel__title" id="complete-title">Stage Complete</h2>
+          <p class="panel__subtitle" id="complete-summary">DC flow stabilized across all commutator rails.</p>
+
+          <div class="stat-grid">
+            <div class="stat-box">
+              <span class="stat-box__label">DC Continuity</span>
+              <span class="stat-box__value" id="complete-flow-stat">100%</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box__label">Stability</span>
+              <span class="stat-box__value" id="complete-stability-stat">100%</span>
+            </div>
+          </div>
+
+          <div class="panel__stack">
+            <button type="button" class="btn btn--primary" id="btn-next-level">Next Amphitheater</button>
+            <button type="button" class="btn btn--secondary" id="btn-complete-replay">Replay Stage</button>
+            <button type="button" class="btn btn--ghost" id="btn-complete-menu">Stage Select</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- GAME OVER OVERLAY -->
+      <section class="overlay overlay--gameover" id="overlay-gameover" aria-labelledby="gameover-title" hidden>
+        <div class="panel panel--compact">
+          <span class="badge badge--danger">Circuit Fault</span>
+          <h2 class="panel__title" id="gameover-title">Flow Interrupted</h2>
+          <p class="panel__subtitle" id="gameover-reason">Two identically charged nodes occupied the same rail.</p>
+
+          <div class="panel__stack">
+            <button type="button" class="btn btn--primary" id="btn-retry-level">Retry Stage</button>
+            <button type="button" class="btn btn--ghost" id="btn-gameover-menu">Amphitheater Menu</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Responsive Control Strip -->
+    <footer class="control-bar" aria-label="Controls and quick actions">
+      <div class="control-bar__hints">
+        <span><strong>Tap / Click</strong> rotor to index pitch</span>
+        <span class="sep" aria-hidden="true">•</span>
+        <span><strong>Space</strong> pause</span>
+        <span class="sep" aria-hidden="true">•</span>
+        <span><strong>R</strong> reset</span>
+      </div>
+      <div class="control-bar__status">
+        <span class="status-dot" id="status-dampener-dot"></span>
+        <span id="status-dampener-text">Dampeners Clear</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

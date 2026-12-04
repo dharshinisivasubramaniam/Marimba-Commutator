@@ -1,0 +1,78 @@
+/* ==========================================================================
+   Design Tokens — Marimba Commutator
+   Consistent palette, typography, spacing, elevation, and motion tokens
+   ========================================================================== */
+
+:root {
+  /* Surface & Amphitheater Palette */
+  --bg-amphitheater: #0e1015;
+  --bg-stage: #141821;
+  --bg-surface: #1b212e;
+  --bg-elevated: #232b3b;
+  --bg-overlay: rgba(10, 12, 17, 0.8);
+
+  /* Borders & Metallic Accents */
+  --border-subtle: rgba(232, 224, 208, 0.1);
+  --border-strong: rgba(232, 224, 208, 0.2);
+  --border-brass: rgba(232, 176, 86, 0.42);
+
+  /* Text Hierarchy */
+  --text-primary: #f4efe6;
+  --text-secondary: #a9b1c2;
+  --text-muted: #70798d;
+
+  /* Instrument & Electrical Semantics */
+  --accent-amber: #f0b354;       /* Positive charge (+) & brushed brass */
+  --accent-amber-soft: rgba(240, 179, 84, 0.16);
+  --accent-cyan: #4cd4c8;        /* Negative charge (−) & DC continuity */
+  --accent-cyan-soft: rgba(76, 212, 200, 0.16);
+  --accent-rosewood: #9e4b3a;    /* Marimba resonator bar tone */
+  --accent-emerald: #52d18a;     /* Harmonic lock / success */
+  --accent-emerald-soft: rgba(82, 209, 138, 0.16);
+  --accent-coral: #ef6461;       /* Same-charge fault / dampener collision */
+  --accent-coral-soft: rgba(239, 100, 97, 0.18);
+  --accent-dampener: #8b7ae8;    /* Acoustic dampener sweep */
+
+  /* Typography */
+  --font-sans: "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: clamp(0.6875rem, 0.65rem + 0.15vw, 0.75rem);
+  --text-sm: clamp(0.78rem, 0.74rem + 0.2vw, 0.875rem);
+  --text-base: clamp(0.875rem, 0.84rem + 0.2vw, 0.975rem);
+  --text-lg: clamp(1.05rem, 0.96rem + 0.4vw, 1.25rem);
+  --text-xl: clamp(1.35rem, 1.15rem + 0.9vw, 1.85rem);
+
+  --leading-tight: 1.15;
+  --leading-normal: 1.45;
+
+  /* Spacing Scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-panel: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-subtle);
+  --shadow-glow-amber: 0 0 22px rgba(240, 179, 84, 0.25);
+  --shadow-glow-cyan: 0 0 22px rgba(76, 212, 200, 0.22);
+
+  /* Motion */
+  --transition-fast: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-smooth: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Z-Layers */
+  --z-canvas: 1;
+  --z-toast: 10;
+  --z-hud: 20;
+  --z-overlay: 30;
+}
