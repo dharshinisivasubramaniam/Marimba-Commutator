@@ -1,98 +1,104 @@
 import { SIM_CONFIG } from './config.js';
 import {
   evaluateDcContinuity,
-  evaluateRailAssignments,
+  isJunctionDampened,
+  isTransitionBlockedByRotor,
   updateDampenerCollisions,
 } from './collision.js';
+import {
+  evaluateActiveConnections,
+  evaluateRailOccupancy,
+  evaluateTargetIndicators,
+  validateNodeMove,
+} from './network.js';
 
 const TWO_PI = Math.PI * 2;
 
-/**
- * Compute average rotor RPM display metric from active rotors.
- */
 export function computeRotorRpm(level) {
-  if (!level || level.rotors.length === 0) return 0;
-  let totalRadPerSec = 0;
+  if (!level || !level.rotors || level.rotors.length === 0) return 0;
+  let total = 0;
   for (const rotor of level.rotors) {
-    totalRadPerSec += Math.abs(rotor.autoSpinSpeed);
+    total += Math.abs(rotor.spinSpeed);
   }
-  const avg = totalRadPerSec / level.rotors.length;
+  const avg = total / level.rotors.length;
   return avg > 0 ? Math.max(6, Math.round(((avg * 60) / TWO_PI) * 10)) : 0;
 }
 
-/**
- * Advance ambient menu preview kinematics without draining stability or lives.
- */
 export function stepMenuPhysics(stateManager, level, dt) {
   const rate = stateManager.reducedMotion ? 0.25 : 0.65;
   stateManager.ambientSeconds += dt * rate;
+
+  for (const rotor of level.rotors) {
+    rotor.angle += rotor.spinSpeed * dt * rate;
+  }
+
   stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
-  const fault = evaluateRailAssignments(level);
-  const continuity = evaluateDcContinuity(level, fault);
+  const fault = evaluateRailOccupancy(level);
+  const connEval = evaluateActiveConnections(level);
+  const continuity = evaluateDcContinuity(level, fault, connEval);
+
   stateManager.flowPercent = Math.round(continuity.ratio * 100);
   stateManager.rotorRpm = computeRotorRpm(level);
 }
 
-/**
- * Advance delta-time gameplay physics:
- * - Frame-rate-independent rotor spin & target angle interpolation
- * - Sweeping acoustic dampener kinematics & overlap checks
- * - Rail charge collision detection & DC flow integration
- */
 export function stepPlayingPhysics(stateManager, level, dt) {
   stateManager.ambientSeconds += dt;
   stateManager.stageTimerSeconds += dt;
 
-  // Frame-rate-independent exponential smoothing factor
-  const lerpAlpha = 1 - Math.exp(-SIM_CONFIG.ROTOR_LERP_RATE * dt);
-
-  for (const rotor of level.rotors) {
-    if (rotor.autoSpinSpeed !== 0) {
-      const drift = rotor.autoSpinSpeed * dt;
-      rotor.targetAngle += drift;
-      rotor.angle += drift;
+  // Smooth node switching motion & feedback timers
+  const moveAlpha = 1 - Math.exp(-16 * dt);
+  for (const node of level.nodes) {
+    node.x += (node.targetX - node.x) * moveAlpha;
+    node.y += (node.targetY - node.y) * moveAlpha;
+    if (node.rejectTimer > 0) {
+      node.rejectTimer = Math.max(0, node.rejectTimer - dt);
     }
-    rotor.angle += (rotor.targetAngle - rotor.angle) * lerpAlpha;
   }
 
-  stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
-  const fault = evaluateRailAssignments(level);
-  stateManager.activeFault = fault.hasFault ? fault : null;
+  for (const bar of level.malletBars) {
+    if (bar.strikeTimer > 0) {
+      bar.strikeTimer = Math.max(0, bar.strikeTimer - dt);
+    }
+  }
 
-  const continuity = evaluateDcContinuity(level, fault);
+  // Rotate obstacle hubs
+  for (const rotor of level.rotors) {
+    rotor.angle += rotor.spinSpeed * dt;
+  }
+
+  // Sweep dampeners & evaluate network state
+  stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
+  const fault = evaluateRailOccupancy(level);
+  stateManager.activeFault = fault.primaryFault;
+  const connEval = evaluateActiveConnections(level);
+  const continuity = evaluateDcContinuity(level, fault, connEval);
   stateManager.rotorRpm = computeRotorRpm(level);
 
-  if (fault.hasFault) {
+  // Refresh live valid/invalid indicators for currently selected node
+  const selectedNode = level.nodes.find((n) => n.id === level.selectedNodeId) || null;
+  evaluateTargetIndicators(level, selectedNode, (node, targetJ) => {
+    const blockedRotor = isTransitionBlockedByRotor(node, targetJ, level.rotors);
+    const blockedDamp = node.isDampened || isJunctionDampened(targetJ, level.dampeners);
+    return blockedRotor || blockedDamp;
+  });
+
+  if (fault.hasFault && fault.primaryFault) {
     stateManager.stability = Math.max(
       0,
       stateManager.stability - SIM_CONFIG.FAULT_STABILITY_DRAIN * dt
     );
-    stateManager.flowPercent = Math.min(
-      100,
-      Math.round((stateManager.flowProgressSeconds / Math.max(1, level.targetFlowSeconds)) * 100)
-    );
-
     if (stateManager.stability <= 0) {
       stateManager.lives = Math.max(0, stateManager.lives - 1);
-      stateManager.comboStreak = 0;
-
       if (stateManager.lives <= 0) {
-        const chargeName = fault.charge === '+' ? 'positive' : 'negative';
         return {
           event: 'GAME_OVER',
-          reason: `Two ${chargeName} nodes occupied ${fault.railLabel}.`,
+          reason: `Same-charge (${fault.primaryFault.charge}) short on ${fault.primaryFault.railLabel}.`,
         };
       }
-
       stateManager.stability = 100;
-      return {
-        event: 'LIFE_LOST',
-        fault,
-        lives: stateManager.lives,
-      };
+      return { event: 'LIFE_LOST', fault: fault.primaryFault, lives: stateManager.lives };
     }
-
-    return { event: 'FAULT_ACTIVE', fault };
+    return { event: 'FAULT_ACTIVE', fault: fault.primaryFault };
   }
 
   if (continuity.isFlowing) {
@@ -100,7 +106,6 @@ export function stepPlayingPhysics(stateManager, level, dt) {
       100,
       stateManager.stability + SIM_CONFIG.FLOW_STABILITY_REGEN * dt
     );
-
     const flowGain = dt * (0.65 + 0.35 * continuity.ratio);
     stateManager.flowProgressSeconds = Math.min(
       level.targetFlowSeconds,
@@ -128,40 +133,81 @@ export function stepPlayingPhysics(stateManager, level, dt) {
 }
 
 /**
- * Apply a player rotor tap during PLAYING state, validating against acoustic dampeners.
+ * Execute mallet-controlled node switching onto a target junction if valid.
  */
-export function applyRotorTapPhysics(stateManager, rotor) {
-  if (rotor.isDampened) {
+export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
+  if (!node) return { valid: false, reason: 'No node selected.' };
+
+  if (node.isDampened) {
+    node.rejectTimer = 0.35;
     stateManager.comboStreak = 0;
     stateManager.stability = Math.max(
       0,
       stateManager.stability - SIM_CONFIG.DAMPENER_TAP_STABILITY_PENALTY
     );
-
     if (stateManager.stability <= 0) {
       stateManager.lives = Math.max(0, stateManager.lives - 1);
       if (stateManager.lives <= 0) {
         return {
-          event: 'GAME_OVER',
-          reason: `Acoustic dampener lockout on ${rotor.label} drained final resonance life.`,
+          valid: false,
+          gameOver: true,
+          reason: 'Acoustic dampener lockout drained final resonance life.',
         };
       }
       stateManager.stability = 100;
       return {
-        event: 'DAMPENER_LIFE_LOST',
-        rotor,
+        valid: false,
+        dampened: true,
+        lifeLost: true,
         lives: stateManager.lives,
+        reason: `Acoustic dampener active! Lives remaining: ${stateManager.lives}`,
       };
     }
-
-    return { event: 'DAMPENER_BLOCKED', rotor };
+    return {
+      valid: false,
+      dampened: true,
+      reason: 'Acoustic dampener active — wait for sweep to clear.',
+    };
   }
 
-  const stepAngle = TWO_PI / rotor.steps;
-  rotor.stepIndex = (rotor.stepIndex + 1) % rotor.steps;
-  rotor.targetAngle += stepAngle;
+  const targetJunction = level.junctions.find((j) => j.id === targetJunctionId);
+  if (!targetJunction) {
+    return { valid: false, reason: 'Invalid rail junction.' };
+  }
+
+  const blockedByRotor = isTransitionBlockedByRotor(node, targetJunction, level.rotors);
+  const blockedByDampener = isJunctionDampened(targetJunction, level.dampeners);
+  const check = validateNodeMove(
+    level,
+    node,
+    targetJunctionId,
+    blockedByRotor || blockedByDampener
+  );
+
+  if (!check.valid) {
+    node.rejectTimer = 0.35;
+    return { valid: false, reason: check.reason };
+  }
+
+  node.junctionId = targetJunction.id;
+  node.targetX = targetJunction.x;
+  node.targetY = targetJunction.y;
+
+  const malletBar = level.malletBars.find((b) => b.vRailId === targetJunction.vId);
+  if (malletBar) {
+    malletBar.strikeTimer = 0.3;
+  }
+
   stateManager.comboStreak += 1;
   stateManager.score += SIM_CONFIG.ROTOR_INDEX_SCORE;
 
-  return { event: 'ROTOR_INDEXED', rotor };
+  evaluateRailOccupancy(level);
+  evaluateActiveConnections(level);
+
+  return {
+    valid: true,
+    noteHz: malletBar ? malletBar.noteHz : 329.63,
+    node,
+    junction: targetJunction,
+  };
 }

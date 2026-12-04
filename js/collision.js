@@ -1,122 +1,128 @@
 /**
- * Collision & circuit rule validation module.
- * Handles spatial hit-testing, rotor-to-rail contact mapping,
- * same-charge rail occupancy detection, and acoustic dampener timing windows.
+ * Spatial collision detection and obstacle intersection module.
+ * Handles pointer hit-testing (charge nodes, rail junctions, mallet pitch bars),
+ * rotating obstacle arm segment collisions, acoustic dampener sweeps,
+ * and DC continuity evaluation.
  */
-
-const TWO_PI = Math.PI * 2;
-const CONTACT_ALIGNMENT_THRESHOLD = 0.48; // ~27.5 deg tolerance around vertical rail brushes
 
 /**
- * Normalize an angle into [-PI, PI].
+ * Minimum distance squared from point P(px, py) to line segment AB(ax, ay -> bx, by).
  */
-function normalizeAngle(rad) {
-  let a = rad % TWO_PI;
-  if (a > Math.PI) a -= TWO_PI;
-  if (a < -Math.PI) a += TWO_PI;
-  return a;
+function distSqPointToSegment(px, py, ax, ay, bx, by) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const wx = px - ax;
+  const wy = py - ay;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq === 0) return wx * wx + wy * wy;
+  const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq));
+  const cx = ax + t * vx;
+  const cy = ay + t * vy;
+  const dx = px - cx;
+  const dy = py - cy;
+  return dx * dx + dy * dy;
 }
 
 /**
- * Hit-test logical stage coordinates against commutator rotors.
- * Adds a generous touch-friendly halo around each rotor.
+ * 2D segment-to-segment intersection helper for rotating obstacle arms vs rail edges.
  */
-export function findRotorAtPoint(rotors, point) {
-  if (!point) return null;
-  for (let i = rotors.length - 1; i >= 0; i -= 1) {
-    const rotor = rotors[i];
-    const dx = point.x - rotor.x;
-    const dy = point.y - rotor.y;
-    const hitRadius = rotor.radius + 14;
-    if (dx * dx + dy * dy <= hitRadius * hitRadius) {
-      return rotor;
+function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+  const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+    (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+  return (
+    ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+    ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+  );
+}
+
+/**
+ * Hit-test logical stage coordinates against charge nodes (+ / -).
+ */
+export function findNodeAtPoint(nodes, point) {
+  if (!point || !nodes) return null;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const node = nodes[i];
+    const dx = point.x - node.x;
+    const dy = point.y - node.y;
+    const hitR = 26;
+    if (dx * dx + dy * dy <= hitR * hitR) {
+      return node;
     }
   }
   return null;
 }
 
 /**
- * Compute world-space coordinates and active rail bindings for each rotor contact.
- * Top vertical brush (-PI/2) aligns with railPair[0]; bottom brush (+PI/2) aligns with railPair[1].
+ * Hit-test logical stage coordinates against rail junctions.
  */
-export function evaluateRailAssignments(levelRuntime) {
-  const railMap = new Map();
-  for (const rail of levelRuntime.rails) {
-    rail.activeCharges = [];
-    rail.hasFault = false;
-    rail.isEnergized = false;
-    railMap.set(rail.id, rail);
-  }
-
-  for (const rotor of levelRuntime.rotors) {
-    const stepAngle = TWO_PI / rotor.steps;
-    for (const contact of rotor.contacts) {
-      // Base angle starts at -PI/2 (pointing straight up to upper rail)
-      const worldAngle = rotor.angle + contact.slotOffset * stepAngle - Math.PI / 2;
-      const distTop = Math.abs(normalizeAngle(worldAngle - -Math.PI / 2));
-      const distBottom = Math.abs(normalizeAngle(worldAngle - Math.PI / 2));
-
-      if (distTop <= CONTACT_ALIGNMENT_THRESHOLD && rotor.railPair[0]) {
-        const upperRail = railMap.get(rotor.railPair[0]);
-        if (upperRail) {
-          upperRail.activeCharges.push({
-            rotorId: rotor.id,
-            charge: contact.charge,
-          });
-        }
-      } else if (distBottom <= CONTACT_ALIGNMENT_THRESHOLD && rotor.railPair[1]) {
-        const lowerRail = railMap.get(rotor.railPair[1]);
-        if (lowerRail) {
-          lowerRail.activeCharges.push({
-            rotorId: rotor.id,
-            charge: contact.charge,
-          });
-        }
-      }
+export function findJunctionAtPoint(junctions, point) {
+  if (!point || !junctions) return null;
+  for (let i = junctions.length - 1; i >= 0; i -= 1) {
+    const j = junctions[i];
+    const dx = point.x - j.x;
+    const dy = point.y - j.y;
+    const hitR = 26;
+    if (dx * dx + dy * dy <= hitR * hitR) {
+      return j;
     }
   }
-
-  return detectSameChargeRailFault(levelRuntime.rails);
+  return null;
 }
 
 /**
- * Prevent two identically charged nodes from occupying the same rail.
- * Returns fault descriptor if any rail holds 2+ matching charges.
+ * Hit-test logical stage coordinates against mallet pitch bars beneath vertical rails.
  */
-export function detectSameChargeRailFault(rails) {
-  for (const rail of rails) {
-    const seenCharges = new Set();
-    for (const entry of rail.activeCharges) {
-      if (seenCharges.has(entry.charge)) {
-        rail.hasFault = true;
-        return {
-          hasFault: true,
-          railId: rail.id,
-          railLabel: rail.label,
-          charge: entry.charge,
-        };
-      }
-      seenCharges.add(entry.charge);
-    }
-    if (rail.activeCharges.length > 0) {
-      rail.isEnergized = true;
+export function findMalletBarAtPoint(malletBars, point) {
+  if (!point || !malletBars) return null;
+  for (const bar of malletBars) {
+    if (
+      point.x >= bar.x - bar.width * 0.5 &&
+      point.x <= bar.x + bar.width * 0.5 &&
+      point.y >= bar.y - bar.height * 0.5 &&
+      point.y <= bar.y + bar.height * 0.5
+    ) {
+      return bar;
     }
   }
-
-  return {
-    hasFault: false,
-    railId: null,
-    railLabel: null,
-    charge: null,
-  };
+  return null;
 }
 
 /**
- * Update dampener positions and flag rotors currently overlapping an acoustic dampener.
+ * Check whether any rotating obstacle arm blocks a junction point or rail segment.
+ */
+export function isTransitionBlockedByRotor(fromPoint, toPoint, rotors) {
+  if (!rotors || rotors.length === 0) return false;
+  const clearanceSq = 18 * 18;
+
+  for (const rotor of rotors) {
+    const armStep = (Math.PI * 2) / rotor.armCount;
+    for (let i = 0; i < rotor.armCount; i += 1) {
+      const a = rotor.angle + i * armStep;
+      const tipX = rotor.x + Math.cos(a) * rotor.armLength;
+      const tipY = rotor.y + Math.sin(a) * rotor.armLength;
+
+      if (distSqPointToSegment(toPoint.x, toPoint.y, rotor.x, rotor.y, tipX, tipY) <= clearanceSq) {
+        return true;
+      }
+      if (
+        fromPoint &&
+        segmentsIntersect(fromPoint.x, fromPoint.y, toPoint.x, toPoint.y, rotor.x, rotor.y, tipX, tipY)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Update acoustic dampener sweep positions and flag overlapping nodes/junctions.
  */
 export function updateDampenerCollisions(levelRuntime, elapsedSeconds) {
-  for (const rotor of levelRuntime.rotors) {
-    rotor.isDampened = false;
+  const junctionMap = new Map(levelRuntime.junctions.map((j) => [j.id, j]));
+
+  for (const node of levelRuntime.nodes) {
+    node.isDampened = false;
   }
 
   let anyActive = false;
@@ -126,13 +132,13 @@ export function updateDampenerCollisions(levelRuntime, elapsedSeconds) {
     const amp = (damp.xMax - damp.xMin) * 0.5;
     damp.currentX = mid + Math.sin(elapsedSeconds * damp.sweepSpeed + damp.phaseOffset) * amp;
 
-    for (const rotor of levelRuntime.rotors) {
-      const sharesRail = rotor.railPair.some((rid) => damp.railIds.includes(rid));
-      if (!sharesRail) continue;
+    for (const node of levelRuntime.nodes) {
+      const j = junctionMap.get(node.junctionId);
+      if (!j) continue;
+      if (!damp.railIds.includes(j.hId)) continue;
 
-      const horizontalOverlap = Math.abs(rotor.x - damp.currentX) <= damp.width * 0.5 + rotor.radius * 0.35;
-      if (horizontalOverlap) {
-        rotor.isDampened = true;
+      if (Math.abs(node.x - damp.currentX) <= damp.width * 0.5 + 14) {
+        node.isDampened = true;
         anyActive = true;
       }
     }
@@ -142,27 +148,40 @@ export function updateDampenerCollisions(levelRuntime, elapsedSeconds) {
 }
 
 /**
- * Foundational DC continuity evaluator.
- * Checks that energized rails carry balanced flow without a same-charge short circuit.
+ * Check whether a target junction is currently covered by an acoustic dampener.
  */
-export function evaluateDcContinuity(levelRuntime, faultResult) {
-  const totalRails = levelRuntime.rails.length;
-  const energizedRails = levelRuntime.rails.filter((r) => r.isEnergized).length;
+export function isJunctionDampened(junction, dampeners) {
+  if (!junction || !dampeners) return false;
+  for (const damp of dampeners) {
+    if (!damp.railIds.includes(junction.hId)) continue;
+    if (Math.abs(junction.x - damp.currentX) <= damp.width * 0.5 + 12) {
+      return true;
+    }
+  }
+  return false;
+}
 
-  if (faultResult.hasFault) {
+/**
+ * Evaluate continuous DC flow across the commutator network.
+ */
+export function evaluateDcContinuity(levelRuntime, railFaultResult, connectionEval) {
+  const totalConnections = connectionEval?.totalEdges ?? levelRuntime.connections.length;
+  const energizedConnections = connectionEval?.energizedCount ?? 0;
+
+  if (railFaultResult.hasFault) {
     return {
       isFlowing: false,
-      energizedRails,
-      totalRails,
+      energizedConnections,
+      totalConnections,
       ratio: 0,
     };
   }
 
-  const ratio = totalRails > 0 ? energizedRails / totalRails : 0;
+  const ratio = totalConnections > 0 ? energizedConnections / totalConnections : 0;
   return {
-    isFlowing: energizedRails > 0,
-    energizedRails,
-    totalRails,
+    isFlowing: energizedConnections > 0,
+    energizedConnections,
+    totalConnections,
     ratio,
   };
 }

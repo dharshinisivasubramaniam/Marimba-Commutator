@@ -230,7 +230,7 @@ export class UIController {
 
       const meta = document.createElement('span');
       meta.className = 'level-card__meta';
-      meta.textContent = `${level.rotors.length} rotor${level.rotors.length > 1 ? 's' : ''} · ${level.rails.length} rails`;
+      meta.textContent = `${level.nodes.length} nodes · ${level.horizontalRails.length}×${level.verticalRails.length} rails`;
 
       card.append(num, name, meta);
       card.addEventListener('click', () => {

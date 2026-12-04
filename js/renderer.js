@@ -1,8 +1,8 @@
 import { CHARGE, PALETTE, STAGE_METRICS } from './config.js';
 
 /**
- * Responsive 2D Canvas renderer for the percussion amphitheater & commutator network.
- * Scales a fixed 1200x720 logical playfield cleanly across desktop and mobile viewports.
+ * Responsive 2D Canvas renderer for the percussion amphitheater and
+ * horizontal/vertical commutator rail network.
  */
 export class Renderer {
   constructor(canvas, container) {
@@ -34,9 +34,6 @@ export class Renderer {
     }
   }
 
-  /**
-   * Recompute canvas backing store dimensions and logical stage fit transform.
-   */
   resize() {
     const rect = this.container.getBoundingClientRect();
     this.viewWidth = Math.max(1, Math.floor(rect.width));
@@ -54,9 +51,6 @@ export class Renderer {
     this.offsetY = (this.viewHeight - STAGE_METRICS.HEIGHT * this.scale) * 0.5;
   }
 
-  /**
-   * Convert CSS pixel coordinates relative to the canvas into logical stage coordinates.
-   */
   toStageCoords(clientX, clientY) {
     return {
       x: (clientX - this.offsetX) / this.scale,
@@ -64,9 +58,6 @@ export class Renderer {
     };
   }
 
-  /**
-   * Render one frame of the amphitheater stage.
-   */
   render(snapshot) {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -74,21 +65,24 @@ export class Renderer {
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Full background fill
     ctx.fillStyle = PALETTE.bgStage;
     ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
 
-    // Transform into logical 1200x720 stage
     ctx.translate(this.offsetX, this.offsetY);
     ctx.scale(this.scale, this.scale);
 
     this._drawAmphitheaterBackdrop(ctx, snapshot.elapsedSeconds, snapshot.reducedMotion);
 
     if (snapshot.level) {
-      this._drawMarimbaResonators(ctx);
-      this._drawRails(ctx, snapshot.level, snapshot.elapsedSeconds, snapshot.reducedMotion);
+      this._drawMarimbaResonators(ctx, snapshot.level);
+      this._drawBaseRails(ctx, snapshot.level);
+      this._drawActiveConnections(ctx, snapshot.level, snapshot.elapsedSeconds, snapshot.reducedMotion);
+      this._drawJunctionSockets(ctx, snapshot.level);
       this._drawDampeners(ctx, snapshot.level);
-      this._drawRotors(ctx, snapshot.level);
+      this._drawRotatingObstacles(ctx, snapshot.level);
+      this._drawTargetIndicators(ctx, snapshot.level);
+      this._drawChargeNodes(ctx, snapshot.level);
+      this._drawMalletBars(ctx, snapshot.level);
     }
 
     ctx.restore();
@@ -96,222 +90,247 @@ export class Renderer {
 
   _drawAmphitheaterBackdrop(ctx, elapsedSeconds, reducedMotion) {
     const cx = STAGE_METRICS.WIDTH * 0.5;
-    const cy = STAGE_METRICS.HEIGHT * 0.52;
+    const cy = STAGE_METRICS.HEIGHT * 0.48;
 
-    // Overhead amphitheater spotlight wash
-    const spotGrad = ctx.createRadialGradient(cx, 60, 20, cx, cy, 680);
+    const spotGrad = ctx.createRadialGradient(cx, 55, 20, cx, cy, 680);
     spotGrad.addColorStop(0, 'rgba(234, 179, 84, 0.08)');
-    spotGrad.addColorStop(0.45, 'rgba(42, 54, 78, 0.28)');
+    spotGrad.addColorStop(0.45, 'rgba(42, 54, 78, 0.26)');
     spotGrad.addColorStop(1, 'rgba(11, 14, 20, 0)');
     ctx.fillStyle = spotGrad;
     ctx.fillRect(0, 0, STAGE_METRICS.WIDTH, STAGE_METRICS.HEIGHT);
 
-    // Tiered amphitheater seating arcs
     ctx.strokeStyle = PALETTE.amphitheaterArc;
     ctx.lineWidth = 1.4;
-    for (let r = 185; r <= 635; r += 75) {
+    for (let r = 190; r <= 640; r += 75) {
       ctx.beginPath();
       ctx.arc(cx, cy + 40, r, Math.PI * 1.07, Math.PI * 1.93);
       ctx.stroke();
-
       ctx.beginPath();
       ctx.arc(cx, cy + 40, r, Math.PI * 0.07, Math.PI * 0.93);
       ctx.stroke();
     }
 
-    // Subtle radial acoustic ribs
-    ctx.strokeStyle = PALETTE.amphitheaterRib;
-    ctx.lineWidth = 1;
-    for (let i = -3; i <= 3; i += 1) {
-      const angle = Math.PI * 0.5 + i * 0.24;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle) * 140, cy - Math.sin(angle) * 140);
-      ctx.lineTo(cx + Math.cos(angle) * 560, cy - Math.sin(angle) * 560);
-      ctx.stroke();
-    }
-
-    // Ambient acoustic wave ring
     if (!reducedMotion) {
-      const pulseRadius = 150 + ((elapsedSeconds * 34) % 410);
-      const pulseAlpha = Math.max(0, 0.075 * (1 - pulseRadius / 560));
+      const pulseRadius = 140 + ((elapsedSeconds * 34) % 410);
+      const pulseAlpha = Math.max(0, 0.07 * (1 - pulseRadius / 550));
       ctx.strokeStyle = `rgba(76, 212, 200, ${pulseAlpha.toFixed(3)})`;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(cx, cy, pulseRadius, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
-  _drawMarimbaResonators(ctx) {
+  _drawMarimbaResonators(ctx, level) {
     const barCount = 14;
-    const startX = 165;
-    const endX = STAGE_METRICS.WIDTH - 165;
+    const startX = 175;
+    const endX = STAGE_METRICS.WIDTH - 175;
     const step = (endX - startX) / (barCount - 1);
 
-    // Graduated rosewood marimba bars forming the stage floor
     for (let i = 0; i < barCount; i += 1) {
       const x = startX + i * step;
-      const barWidth = 24;
-      const barHeight = 430 - Math.abs(i - (barCount - 1) * 0.5) * 16;
-      const topY = (STAGE_METRICS.HEIGHT - barHeight) * 0.5;
+      const barWidth = 22;
+      const barHeight = 415 - Math.abs(i - (barCount - 1) * 0.5) * 14;
+      const topY = 120 + (415 - barHeight) * 0.5;
 
-      ctx.fillStyle = 'rgba(111, 50, 39, 0.17)';
-      ctx.strokeStyle = 'rgba(158, 75, 58, 0.26)';
+      ctx.fillStyle = 'rgba(94, 41, 31, 0.16)';
+      ctx.strokeStyle = 'rgba(158, 75, 58, 0.24)';
       ctx.lineWidth = 1;
       this._roundRect(ctx, x - barWidth * 0.5, topY, barWidth, barHeight, 6);
       ctx.fill();
       ctx.stroke();
-
-      // Subtle resonator nodal pin accent
-      ctx.fillStyle = 'rgba(234, 179, 84, 0.14)';
-      ctx.beginPath();
-      ctx.arc(x, topY + 26, 2.2, 0, Math.PI * 2);
-      ctx.arc(x, topY + barHeight - 26, 2.2, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 
-  _drawRails(ctx, level, elapsedSeconds, reducedMotion) {
-    const leftX = STAGE_METRICS.MARGIN_X + 26;
-    const rightX = STAGE_METRICS.WIDTH - STAGE_METRICS.MARGIN_X - 26;
+  /**
+   * Draw full horizontal and vertical structural rail guides + polarity occupancy badges.
+   */
+  _drawBaseRails(ctx, level) {
+    const minX = Math.min(...level.verticalRails.map((v) => v.x)) - 95;
+    const maxX = Math.max(...level.verticalRails.map((v) => v.x)) + 95;
+    const minY = Math.min(...level.horizontalRails.map((h) => h.y)) - 42;
+    const maxY = Math.max(...level.horizontalRails.map((h) => h.y)) + 42;
 
-    for (const rail of level.rails) {
-      // Recessed insulated rail channel
+    // Horizontal rail guides (subtle insulated track underneath active segments)
+    for (const hr of level.horizontalRails) {
+      ctx.save();
+      ctx.strokeStyle = hr.hasFault
+        ? 'rgba(239, 100, 97, 0.45)'
+        : hr.isEnergized
+          ? 'rgba(76, 212, 200, 0.16)'
+          : 'rgba(238, 229, 212, 0.08)';
+      ctx.lineWidth = 10;
       ctx.lineCap = 'round';
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = 'rgba(10, 13, 19, 0.72)';
       ctx.beginPath();
-      ctx.moveTo(leftX, rail.y);
-      ctx.lineTo(rightX, rail.y);
+      ctx.moveTo(minX, hr.y);
+      ctx.lineTo(maxX, hr.y);
       ctx.stroke();
 
-      // Outer conductor rail glow/body
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = rail.hasFault
-        ? PALETTE.railFaultCoral
-        : rail.isEnergized
-          ? 'rgba(76, 212, 200, 0.34)'
-          : PALETTE.railBase;
-      ctx.beginPath();
-      ctx.moveTo(leftX, rail.y);
-      ctx.lineTo(rightX, rail.y);
-      ctx.stroke();
+      // Terminal caps
+      this._drawTerminalCap(ctx, minX, hr.y, hr.hasFault, hr.isEnergized);
+      this._drawTerminalCap(ctx, maxX, hr.y, hr.hasFault, hr.isEnergized);
 
-      // Core brass or energized DC filament
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = rail.hasFault
-        ? '#ffd3d2'
-        : rail.isEnergized
-          ? PALETTE.railActiveCyan
-          : PALETTE.railBrass;
-      ctx.beginPath();
-      ctx.moveTo(leftX, rail.y);
-      ctx.lineTo(rightX, rail.y);
-      ctx.stroke();
-
-      // Directional DC flow pulses along energized rails
-      if (rail.isEnergized && !rail.hasFault && !reducedMotion) {
-        const speed = 165;
-        const spacing = 128;
-        const offset = (elapsedSeconds * speed) % spacing;
-
-        for (let x = leftX + 20 + offset; x < rightX - 16; x += spacing) {
-          ctx.fillStyle = 'rgba(131, 239, 229, 0.9)';
-          ctx.beginPath();
-          ctx.arc(x, rail.y, 4, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = 'rgba(76, 212, 200, 0.25)';
-          ctx.beginPath();
-          ctx.arc(x, rail.y, 8.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Terminal posts
-      this._drawTerminalPost(ctx, leftX, rail.y, rail.hasFault, rail.isEnergized, 'IN');
-      this._drawTerminalPost(ctx, rightX, rail.y, rail.hasFault, rail.isEnergized, 'OUT');
-
-      // Rail label & live charge occupancy pills
+      // Rail label & right-side occupancy pills
       ctx.fillStyle = PALETTE.textSecondary;
       ctx.font = '600 11px "Cascadia Mono", ui-monospace, monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(rail.label.toUpperCase(), leftX + 18, rail.y - 12);
+      ctx.fillText(hr.label.toUpperCase(), minX + 16, hr.y - 11);
 
-      this._drawRailChargeBadges(ctx, rightX - 18, rail.y - 12, rail.activeCharges);
+      this._drawRailOccupancyPills(ctx, maxX - 20, hr.y - 12, hr.activeCharges, true);
+      ctx.restore();
+    }
+
+    // Vertical rail guides
+    for (const vr of level.verticalRails) {
+      ctx.save();
+      ctx.strokeStyle = vr.hasFault
+        ? 'rgba(239, 100, 97, 0.45)'
+        : vr.isEnergized
+          ? 'rgba(76, 212, 200, 0.16)'
+          : 'rgba(238, 229, 212, 0.08)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(vr.x, minY);
+      ctx.lineTo(vr.x, maxY);
+      ctx.stroke();
+
+      this._drawTerminalCap(ctx, vr.x, minY, vr.hasFault, vr.isEnergized);
+      this._drawTerminalCap(ctx, vr.x, maxY, vr.hasFault, vr.isEnergized);
+
+      // Top rail label & charge pill
+      ctx.fillStyle = PALETTE.textSecondary;
+      ctx.font = '600 11px "Cascadia Mono", ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(vr.label.toUpperCase(), vr.x, minY - 14);
+
+      this._drawRailOccupancyPills(ctx, vr.x, minY - 34, vr.activeCharges, false);
+      ctx.restore();
     }
   }
 
-  _drawTerminalPost(ctx, x, y, hasFault, isEnergized, tag) {
-    ctx.fillStyle = '#121620';
+  _drawTerminalCap(ctx, x, y, hasFault, isEnergized) {
+    ctx.fillStyle = '#111622';
     ctx.strokeStyle = hasFault
       ? PALETTE.railFaultCoral
       : isEnergized
         ? PALETTE.railActiveCyan
         : PALETTE.railBrass;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.arc(x, y, 7.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-
-    ctx.fillStyle = PALETTE.textSecondary;
-    ctx.font = '700 8px "Cascadia Mono", ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(tag, x, y + 15);
   }
 
-  _drawRailChargeBadges(ctx, rightAnchorX, baselineY, activeCharges) {
+  _drawRailOccupancyPills(ctx, anchorX, anchorY, activeCharges, horizontalAlignRight) {
     if (!activeCharges || activeCharges.length === 0) return;
-    let cursorX = rightAnchorX;
+    const spacing = 20;
+    const totalW = (activeCharges.length - 1) * spacing;
 
-    for (let i = activeCharges.length - 1; i >= 0; i -= 1) {
-      const entry = activeCharges[i];
+    activeCharges.forEach((entry, idx) => {
+      const cx = horizontalAlignRight
+        ? anchorX - idx * spacing
+        : anchorX - totalW * 0.5 + idx * spacing;
+      const cy = anchorY;
       const isPos = entry.charge === CHARGE.POSITIVE;
-      const cx = cursorX - 9;
-      const cy = baselineY - 7;
 
       ctx.fillStyle = isPos ? PALETTE.chargePos : PALETTE.chargeNeg;
       ctx.beginPath();
-      ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#0e1118';
-      ctx.font = '800 12px "Cascadia Mono", ui-monospace, monospace';
+      ctx.font = '800 11px "Cascadia Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(isPos ? '+' : '−', cx, cy + 0.5);
+    });
+  }
 
-      cursorX -= 22;
+  /**
+   * Draw only valid commutator connections and animate active electrical DC flow.
+   */
+  _drawActiveConnections(ctx, level, elapsedSeconds, reducedMotion) {
+    const edges = level.renderedConnections || [];
+
+    for (const edge of edges) {
+      ctx.save();
+      ctx.lineCap = 'round';
+
+      // Solid brass or energized rail link
+      ctx.lineWidth = edge.isEnergized ? 5 : 3;
+      ctx.strokeStyle = edge.hasFault
+        ? PALETTE.railFaultCoral
+        : edge.isEnergized
+          ? PALETTE.railActiveCyan
+          : PALETTE.railBrass;
+      ctx.beginPath();
+      ctx.moveTo(edge.x1, edge.y1);
+      ctx.lineTo(edge.x2, edge.y2);
+      ctx.stroke();
+
+      // Animated electrical pulses on active connections
+      if (edge.isEnergized && !edge.hasFault && !reducedMotion) {
+        const dx = edge.x2 - edge.x1;
+        const dy = edge.y2 - edge.y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1) {
+          const speed = 110;
+          const phase = ((elapsedSeconds * speed) % dist) / dist;
+          const t1 = edge.flowDir > 0 ? phase : 1 - phase;
+          const t2 = edge.flowDir > 0 ? (phase + 0.5) % 1 : 1 - ((phase + 0.5) % 1);
+
+          for (const t of [t1, t2]) {
+            const px = edge.x1 + dx * t;
+            const py = edge.y1 + dy * t;
+            ctx.fillStyle = 'rgba(131, 239, 229, 0.95)';
+            ctx.beginPath();
+            ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawJunctionSockets(ctx, level) {
+    for (const j of level.junctions) {
+      ctx.fillStyle = '#151b28';
+      ctx.strokeStyle = 'rgba(234, 179, 84, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
   }
 
   _drawDampeners(ctx, level) {
-    const railLookup = new Map(level.rails.map((r) => [r.id, r]));
+    const hLookup = new Map(level.horizontalRails.map((r) => [r.id, r]));
 
     for (const damp of level.dampeners) {
-      const ys = damp.railIds.map((id) => railLookup.get(id)?.y).filter((v) => v !== undefined);
+      const ys = damp.railIds.map((id) => hLookup.get(id)?.y).filter((v) => v !== undefined);
       if (ys.length === 0) continue;
 
-      const minY = Math.min(...ys) - 36;
-      const maxY = Math.max(...ys) + 36;
+      const minY = Math.min(...ys) - 34;
+      const maxY = Math.max(...ys) + 34;
       const height = maxY - minY;
       const x = damp.currentX - damp.width * 0.5;
 
-      // Track guide line
       ctx.save();
       ctx.strokeStyle = 'rgba(139, 122, 232, 0.22)';
       ctx.setLineDash([6, 8]);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(damp.xMin, minY + 9);
-      ctx.lineTo(damp.xMax, minY + 9);
+      ctx.moveTo(damp.xMin, minY + 8);
+      ctx.lineTo(damp.xMax, minY + 8);
       ctx.stroke();
       ctx.restore();
 
-      // Acoustic dampener pad
       ctx.save();
       ctx.fillStyle = PALETTE.dampenerGlow;
       ctx.strokeStyle = PALETTE.dampenerBody;
@@ -320,110 +339,205 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Louver slats
       ctx.strokeStyle = 'rgba(245, 240, 230, 0.22)';
       ctx.lineWidth = 1.5;
-      for (let ry = minY + 20; ry < maxY - 14; ry += 16) {
+      for (let ry = minY + 18; ry < maxY - 12; ry += 16) {
         ctx.beginPath();
-        ctx.moveTo(x + 14, ry);
-        ctx.lineTo(x + damp.width - 14, ry);
+        ctx.moveTo(x + 12, ry);
+        ctx.lineTo(x + damp.width - 12, ry);
         ctx.stroke();
       }
       ctx.restore();
     }
   }
 
-  _drawRotors(ctx, level) {
+  /**
+   * Draw rotating commutator obstacle hubs & spinning arms.
+   */
+  _drawRotatingObstacles(ctx, level) {
     for (const rotor of level.rotors) {
-      const stepAngle = (Math.PI * 2) / rotor.steps;
-
       ctx.save();
       ctx.translate(rotor.x, rotor.y);
 
-      // Hover or dampened outer halo
-      if (rotor.isDampened) {
-        ctx.strokeStyle = PALETTE.dampenerBody;
-        ctx.lineWidth = 3;
+      // Swept danger ring hint
+      ctx.strokeStyle = 'rgba(234, 179, 84, 0.14)';
+      ctx.setLineDash([4, 6]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rotor.armLength, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Rotating insulator/mallet blades
+      const armStep = (Math.PI * 2) / rotor.armCount;
+      for (let i = 0; i < rotor.armCount; i += 1) {
+        const a = rotor.angle + i * armStep;
+        const tx = Math.cos(a) * rotor.armLength;
+        const ty = Math.sin(a) * rotor.armLength;
+
+        ctx.strokeStyle = 'rgba(239, 100, 97, 0.55)';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, rotor.radius + 11, 0, Math.PI * 2);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(tx, ty);
         ctx.stroke();
-      } else if (rotor.isHovered) {
-        ctx.strokeStyle = 'rgba(234, 179, 84, 0.55)';
-        ctx.lineWidth = 2.5;
+
+        ctx.fillStyle = PALETTE.railFaultCoral;
         ctx.beginPath();
-        ctx.arc(0, 0, rotor.radius + 10, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // Main commutator drum
+      // Central brass hub
       ctx.fillStyle = PALETTE.rotorBody;
-      ctx.strokeStyle = rotor.isDampened ? PALETTE.dampenerBody : PALETTE.rotorRim;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = PALETTE.rotorRim;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, rotor.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Rotating inner commutator assembly
+      ctx.fillStyle = PALETTE.textPrimary;
+      ctx.font = '700 11px "Cascadia Mono", ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(rotor.label, 0, 1);
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Draw clear visual indicators for valid (emerald/cyan) and invalid (coral X) target positions.
+   */
+  _drawTargetIndicators(ctx, level) {
+    const indicators = level.targetIndicators || [];
+    for (const ind of indicators) {
       ctx.save();
-      ctx.rotate(rotor.angle);
+      ctx.translate(ind.x, ind.y);
 
-      ctx.strokeStyle = 'rgba(238, 229, 212, 0.16)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, rotor.radius * 0.68, 0, Math.PI * 2);
-      ctx.stroke();
-
-      for (let s = 0; s < rotor.steps; s += 1) {
-        const a = s * stepAngle - Math.PI * 0.5;
-        const x1 = Math.cos(a) * (rotor.radius * 0.54);
-        const y1 = Math.sin(a) * (rotor.radius * 0.54);
-        const x2 = Math.cos(a) * (rotor.radius * 0.86);
-        const y2 = Math.sin(a) * (rotor.radius * 0.86);
+      if (ind.valid) {
+        ctx.fillStyle = 'rgba(82, 209, 138, 0.18)';
+        ctx.strokeStyle = PALETTE.emerald;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      }
-
-      // Positive (+) & Negative (-) charge nodes mounted on rotor
-      for (const contact of rotor.contacts) {
-        const a = contact.slotOffset * stepAngle - Math.PI * 0.5;
-        const cx = Math.cos(a) * (rotor.radius * 0.78);
-        const cy = Math.sin(a) * (rotor.radius * 0.78);
-        const isPos = contact.charge === CHARGE.POSITIVE;
-
-        // Outer glow
-        ctx.fillStyle = isPos ? PALETTE.chargePosGlow : PALETTE.chargeNegGlow;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+        ctx.arc(0, 0, 21, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
 
-        // Crisp node body + dark ring
-        ctx.fillStyle = isPos ? PALETTE.chargePos : PALETTE.chargeNeg;
-        ctx.strokeStyle = '#0f131b';
+        // Inner valid chevron ring
+        ctx.strokeStyle = 'rgba(131, 239, 229, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(239, 100, 97, 0.14)';
+        ctx.strokeStyle = 'rgba(239, 100, 97, 0.72)';
+        ctx.setLineDash([4, 4]);
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.setLineDash([]);
 
-        // Unmistakable polarity glyph
-        ctx.fillStyle = '#0e1118';
-        ctx.font = '800 15px "Cascadia Mono", ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(isPos ? '+' : '−', cx, cy + 0.5);
+        // Crisp invalid X mark
+        ctx.strokeStyle = PALETTE.railFaultCoral;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-5, -5);
+        ctx.lineTo(5, 5);
+        ctx.moveTo(5, -5);
+        ctx.lineTo(-5, 5);
+        ctx.stroke();
       }
 
       ctx.restore();
+    }
+  }
 
-      // Center pitch hub
-      ctx.fillStyle = '#11151f';
-      ctx.strokeStyle = PALETTE.rotorRim;
-      ctx.lineWidth = 2;
+  _drawChargeNodes(ctx, level) {
+    for (const node of level.nodes) {
+      const isPos = node.charge === CHARGE.POSITIVE;
+      const isSelected = level.selectedNodeId === node.id;
+
+      ctx.save();
+      ctx.translate(node.x, node.y);
+
+      if (node.rejectTimer > 0) {
+        const jitter = Math.sin(node.rejectTimer * 48) * 5;
+        ctx.translate(jitter, 0);
+      }
+
+      // Selection / hover / dampened halo
+      if (isSelected) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (node.isHovered) {
+        ctx.strokeStyle = isPos ? PALETTE.chargePos : PALETTE.chargeNeg;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (node.isDampened) {
+        ctx.strokeStyle = PALETTE.dampenerBody;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 29, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Ambient charge glow
+      ctx.fillStyle = isPos ? PALETTE.chargePosGlow : PALETTE.chargeNegGlow;
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, 23, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core node disc
+      ctx.fillStyle = isPos ? PALETTE.chargePos : PALETTE.chargeNeg;
+      ctx.strokeStyle = '#0e1118';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Polarity glyph
+      ctx.fillStyle = '#0e1118';
+      ctx.font = '800 18px "Cascadia Mono", ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isPos ? '+' : '−', 0, 1);
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Draw rosewood mallet pitch bars beneath each vertical rail for mallet-controlled switching.
+   */
+  _drawMalletBars(ctx, level) {
+    for (const bar of level.malletBars) {
+      const strikeScale = bar.strikeTimer > 0 ? 1 - bar.strikeTimer * 0.16 : 1;
+
+      ctx.save();
+      ctx.translate(bar.x, bar.y);
+      ctx.scale(strikeScale, strikeScale);
+
+      const x = -bar.width * 0.5;
+      const y = -bar.height * 0.5;
+
+      ctx.fillStyle = bar.strikeTimer > 0 ? PALETTE.rosewoodHighlight : PALETTE.rosewood;
+      ctx.strokeStyle = bar.strikeTimer > 0 ? PALETTE.chargePos : 'rgba(234, 179, 84, 0.5)';
+      ctx.lineWidth = 2;
+      this._roundRect(ctx, x, y, bar.width, bar.height, 9);
       ctx.fill();
       ctx.stroke();
 
@@ -431,7 +545,7 @@ export class Renderer {
       ctx.font = '700 13px "Cascadia Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(rotor.label, 0, 1);
+      ctx.fillText(`MALLET ${bar.note}`, 0, 1);
 
       ctx.restore();
     }

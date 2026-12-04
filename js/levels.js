@@ -1,53 +1,75 @@
 import { CHARGE } from './config.js';
 
 /**
- * Eight progressively challenging percussion amphitheater circuits.
- * Coordinates are defined in the logical 1200x720 stage space.
- *
- * Each rotor maps its opposing/radial charge brushes onto adjacent rails
- * according to its current commutator step. Full puzzle rules can extend
- * these descriptors without altering level definitions.
+ * Eight progressively challenging percussion amphitheater commutator networks.
+ * Each level defines horizontal and vertical electrical rails, valid rail
+ * connections, positive (+) and negative (-) charge nodes, mallet pitch bars,
+ * rotating obstacle hubs, and sweeping acoustic dampeners in 1200x720 space.
  */
+
+function makeGridJunctions(hIds, vIds) {
+  const list = [];
+  for (const hId of hIds) {
+    for (const vId of vIds) {
+      list.push({ id: `${hId}:${vId}`, hId, vId });
+    }
+  }
+  return list;
+}
+
+function makeFullGridConnections(hIds, vIds, skipEdges = []) {
+  const skipped = new Set(skipEdges.map(([a, b]) => [a, b].sort().join('|')));
+  const edges = [];
+
+  for (let hi = 0; hi < hIds.length; hi += 1) {
+    for (let vi = 0; vi < vIds.length; vi += 1) {
+      const id = `${hIds[hi]}:${vIds[vi]}`;
+      if (vi + 1 < vIds.length) {
+        const right = `${hIds[hi]}:${vIds[vi + 1]}`;
+        if (!skipped.has([id, right].sort().join('|'))) {
+          edges.push([id, right]);
+        }
+      }
+      if (hi + 1 < hIds.length) {
+        const down = `${hIds[hi + 1]}:${vIds[vi]}`;
+        if (!skipped.has([id, down].sort().join('|'))) {
+          edges.push([id, down]);
+        }
+      }
+    }
+  }
+  return edges;
+}
+
 export const LEVELS = Object.freeze([
   {
     id: 1,
     name: 'Overture Hall',
     amphitheater: 'Amphitheater I',
     difficulty: 'Tier I',
-    tuningNote: 'Single dual-rail rotor • Gentle dampener',
-    targetFlowSeconds: 10,
-    rails: [
-      { id: 'r1', label: 'Upper Brass', y: 255 },
-      { id: 'r2', label: 'Lower Rosewood', y: 465 },
+    tuningNote: '2×3 rail bus • Mallet-switch nodes without matching rail charges',
+    targetFlowSeconds: 12,
+    horizontalRails: [
+      { id: 'h1', label: 'Upper Brass', y: 235 },
+      { id: 'h2', label: 'Lower Rosewood', y: 445 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 330 },
+      { id: 'v2', label: 'Bus E4', note: 'E4', noteHz: 329.63, x: 600 },
+      { id: 'v3', label: 'Bus G4', note: 'G4', noteHz: 392.0, x: 870 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2'], ['v1', 'v2', 'v3']),
+    connections: makeFullGridConnections(['h1', 'h2'], ['v1', 'v2', 'v3']),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.POSITIVE, junctionId: 'h2:v3' },
+      { id: 'n3', charge: CHARGE.NEGATIVE, junctionId: 'h2:v1' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'C4',
-        x: 600,
-        y: 360,
-        radius: 92,
-        steps: 4,
-        initialStep: 0,
-        autoSpinSpeed: 0,
-        noteHz: 261.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'C4', x: 465, y: 340, radius: 22, armCount: 2, armLength: 58, spinSpeed: 0.45, initialAngle: 0.3 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 260,
-        xMax: 940,
-        sweepSpeed: 0.42,
-        phaseOffset: 0.1,
-        width: 86,
-      },
+      { id: 'damp-1', railIds: ['h1'], xMin: 270, xMax: 930, sweepSpeed: 0.42, phaseOffset: 0.2, width: 82 },
     ],
   },
   {
@@ -55,56 +77,30 @@ export const LEVELS = Object.freeze([
     name: 'Rosewood Gallery',
     amphitheater: 'Amphitheater II',
     difficulty: 'Tier II',
-    tuningNote: 'Dual rotors • Prevent matching charges on shared rails',
-    targetFlowSeconds: 12,
-    rails: [
-      { id: 'r1', label: 'Treble Rail', y: 255 },
-      { id: 'r2', label: 'Bass Rail', y: 465 },
+    tuningNote: '2×3 insulated matrix • Balanced +/− pairs around bridge gaps',
+    targetFlowSeconds: 14,
+    horizontalRails: [
+      { id: 'h1', label: 'Treble Bus', y: 235 },
+      { id: 'h2', label: 'Bass Bus', y: 445 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 320 },
+      { id: 'v2', label: 'Bus D4', note: 'D4', noteHz: 293.66, x: 600 },
+      { id: 'v3', label: 'Bus G4', note: 'G4', noteHz: 392.0, x: 880 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2'], ['v1', 'v2', 'v3']),
+    connections: makeFullGridConnections(['h1', 'h2'], ['v1', 'v2', 'v3'], [['h1:v2', 'h2:v2']]),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v3' },
+      { id: 'n3', charge: CHARGE.NEGATIVE, junctionId: 'h2:v1' },
+      { id: 'n4', charge: CHARGE.POSITIVE, junctionId: 'h2:v2' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'C4',
-        x: 420,
-        y: 360,
-        radius: 86,
-        steps: 4,
-        initialStep: 0,
-        autoSpinSpeed: 0.12,
-        noteHz: 261.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'E4',
-        x: 780,
-        y: 360,
-        radius: 86,
-        steps: 4,
-        initialStep: 1,
-        autoSpinSpeed: 0,
-        noteHz: 329.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 2, charge: CHARGE.POSITIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'D4', x: 740, y: 340, radius: 22, armCount: 2, armLength: 68, spinSpeed: -0.58, initialAngle: 0.9 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 230,
-        xMax: 970,
-        sweepSpeed: 0.55,
-        phaseOffset: 1.2,
-        width: 92,
-      },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 260, xMax: 940, sweepSpeed: 0.55, phaseOffset: 1.1, width: 84 },
     ],
   },
   {
@@ -112,66 +108,37 @@ export const LEVELS = Object.freeze([
     name: 'Brass Rotunda',
     amphitheater: 'Amphitheater III',
     difficulty: 'Tier III',
-    tuningNote: 'Three rails • Alternating upper & lower dampeners',
-    targetFlowSeconds: 14,
-    rails: [
-      { id: 'r1', label: 'Soprano Bus', y: 205 },
-      { id: 'r2', label: 'Tenor Bus', y: 360 },
-      { id: 'r3', label: 'Baritone Bus', y: 515 },
+    tuningNote: '3×3 commutator grid • Counter-spinning rotor gates',
+    targetFlowSeconds: 16,
+    horizontalRails: [
+      { id: 'h1', label: 'Soprano Rail', y: 185 },
+      { id: 'h2', label: 'Tenor Rail', y: 340 },
+      { id: 'h3', label: 'Baritone Rail', y: 495 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 320 },
+      { id: 'v2', label: 'Bus E4', note: 'E4', noteHz: 329.63, x: 600 },
+      { id: 'v3', label: 'Bus A4', note: 'A4', noteHz: 440.0, x: 880 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2', 'h3'], ['v1', 'v2', 'v3']),
+    connections: makeFullGridConnections(
+      ['h1', 'h2', 'h3'],
+      ['v1', 'v2', 'v3'],
+      [['h1:v1', 'h1:v2'], ['h3:v2', 'h3:v3']]
+    ),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v3' },
+      { id: 'n3', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
+      { id: 'n4', charge: CHARGE.POSITIVE, junctionId: 'h3:v3' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'D4',
-        x: 410,
-        y: 282,
-        radius: 74,
-        steps: 4,
-        initialStep: 0,
-        autoSpinSpeed: 0.16,
-        noteHz: 293.66,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'G4',
-        x: 790,
-        y: 438,
-        radius: 74,
-        steps: 4,
-        initialStep: 0,
-        autoSpinSpeed: -0.16,
-        noteHz: 392.0,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'C4', x: 460, y: 262, radius: 22, armCount: 2, armLength: 74, spinSpeed: 0.72, initialAngle: 0.1 },
+      { id: 'rot-2', label: 'A4', x: 740, y: 418, radius: 22, armCount: 2, armLength: 74, spinSpeed: -0.72, initialAngle: 1.5 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 220,
-        xMax: 980,
-        sweepSpeed: 0.65,
-        phaseOffset: 0,
-        width: 90,
-      },
-      {
-        id: 'damp-2',
-        railIds: ['r2', 'r3'],
-        xMin: 220,
-        xMax: 980,
-        sweepSpeed: 0.65,
-        phaseOffset: Math.PI,
-        width: 90,
-      },
+      { id: 'damp-1', railIds: ['h1'], xMin: 260, xMax: 940, sweepSpeed: 0.65, phaseOffset: 0, width: 84 },
+      { id: 'damp-2', railIds: ['h3'], xMin: 260, xMax: 940, sweepSpeed: 0.65, phaseOffset: Math.PI, width: 84 },
     ],
   },
   {
@@ -179,82 +146,39 @@ export const LEVELS = Object.freeze([
     name: 'Harmonic Terrace',
     amphitheater: 'Amphitheater IV',
     difficulty: 'Tier IV',
-    tuningNote: 'Three rotors across three rails • Counter-rotating pair',
-    targetFlowSeconds: 16,
-    rails: [
-      { id: 'r1', label: 'Upper Rail', y: 205 },
-      { id: 'r2', label: 'Center Rail', y: 360 },
-      { id: 'r3', label: 'Lower Rail', y: 515 },
+    tuningNote: '3×4 amphitheater matrix • Cross-bus routing around rotor blades',
+    targetFlowSeconds: 18,
+    horizontalRails: [
+      { id: 'h1', label: 'Upper Arc', y: 185 },
+      { id: 'h2', label: 'Center Arc', y: 340 },
+      { id: 'h3', label: 'Lower Arc', y: 495 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 265 },
+      { id: 'v2', label: 'Bus D4', note: 'D4', noteHz: 293.66, x: 488 },
+      { id: 'v3', label: 'Bus G4', note: 'G4', noteHz: 392.0, x: 712 },
+      { id: 'v4', label: 'Bus C5', note: 'C5', noteHz: 523.25, x: 935 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2', 'h3'], ['v1', 'v2', 'v3', 'v4']),
+    connections: makeFullGridConnections(
+      ['h1', 'h2', 'h3'],
+      ['v1', 'v2', 'v3', 'v4'],
+      [['h2:v2', 'h2:v3'], ['h1:v4', 'h2:v4']]
+    ),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v4' },
+      { id: 'n3', charge: CHARGE.NEGATIVE, junctionId: 'h2:v2' },
+      { id: 'n4', charge: CHARGE.POSITIVE, junctionId: 'h2:v3' },
+      { id: 'n5', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'C4',
-        x: 320,
-        y: 282,
-        radius: 72,
-        steps: 4,
-        initialStep: 0,
-        autoSpinSpeed: 0.2,
-        noteHz: 261.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'E4',
-        x: 600,
-        y: 438,
-        radius: 72,
-        steps: 4,
-        initialStep: 2,
-        autoSpinSpeed: -0.22,
-        noteHz: 329.63,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 2, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-3',
-        label: 'A4',
-        x: 880,
-        y: 282,
-        radius: 72,
-        steps: 4,
-        initialStep: 1,
-        autoSpinSpeed: 0.18,
-        noteHz: 440.0,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 2, charge: CHARGE.POSITIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'D4', x: 376, y: 262, radius: 22, armCount: 3, armLength: 74, spinSpeed: 0.78, initialAngle: 0.4 },
+      { id: 'rot-2', label: 'G4', x: 824, y: 418, radius: 22, armCount: 3, armLength: 74, spinSpeed: -0.82, initialAngle: 1.1 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 200,
-        xMax: 1000,
-        sweepSpeed: 0.78,
-        phaseOffset: 0.4,
-        width: 96,
-      },
-      {
-        id: 'damp-2',
-        railIds: ['r2', 'r3'],
-        xMin: 200,
-        xMax: 1000,
-        sweepSpeed: 0.78,
-        phaseOffset: 2.8,
-        width: 96,
-      },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 220, xMax: 980, sweepSpeed: 0.78, phaseOffset: 0.4, width: 88 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 220, xMax: 980, sweepSpeed: 0.78, phaseOffset: 2.7, width: 88 },
     ],
   },
   {
@@ -262,82 +186,40 @@ export const LEVELS = Object.freeze([
     name: 'Syncopated Vault',
     amphitheater: 'Amphitheater V',
     difficulty: 'Tier V',
-    tuningNote: 'Six-step rotors • Asymmetric cadence',
-    targetFlowSeconds: 18,
-    rails: [
-      { id: 'r1', label: 'Upper Vault', y: 205 },
-      { id: 'r2', label: 'Bridge Bus', y: 360 },
-      { id: 'r3', label: 'Lower Vault', y: 515 },
+    tuningNote: '3×4 asymmetric rails • Three-blade rotor obstacles',
+    targetFlowSeconds: 20,
+    horizontalRails: [
+      { id: 'h1', label: 'Vault High', y: 185 },
+      { id: 'h2', label: 'Vault Mid', y: 340 },
+      { id: 'h3', label: 'Vault Low', y: 495 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 265 },
+      { id: 'v2', label: 'Bus E4', note: 'E4', noteHz: 329.63, x: 488 },
+      { id: 'v3', label: 'Bus A4', note: 'A4', noteHz: 440.0, x: 712 },
+      { id: 'v4', label: 'Bus D5', note: 'D5', noteHz: 587.33, x: 935 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2', 'h3'], ['v1', 'v2', 'v3', 'v4']),
+    connections: makeFullGridConnections(
+      ['h1', 'h2', 'h3'],
+      ['v1', 'v2', 'v3', 'v4'],
+      [['h1:v2', 'h2:v2'], ['h2:v3', 'h3:v3'], ['h3:v1', 'h3:v2']]
+    ),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v3' },
+      { id: 'n3', charge: CHARGE.POSITIVE, junctionId: 'h2:v2' },
+      { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v4' },
+      { id: 'n5', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'D4',
-        x: 320,
-        y: 282,
-        radius: 74,
-        steps: 6,
-        initialStep: 0,
-        autoSpinSpeed: 0.26,
-        noteHz: 293.66,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 3, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'G4',
-        x: 600,
-        y: 282,
-        radius: 74,
-        steps: 6,
-        initialStep: 2,
-        autoSpinSpeed: -0.24,
-        noteHz: 392.0,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 3, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-3',
-        label: 'C5',
-        x: 880,
-        y: 438,
-        radius: 74,
-        steps: 4,
-        initialStep: 0,
-        autoSpinSpeed: 0.28,
-        noteHz: 523.25,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'E4', x: 600, y: 262, radius: 22, armCount: 3, armLength: 80, spinSpeed: 0.92, initialAngle: 0.2 },
+      { id: 'rot-2', label: 'A4', x: 376, y: 418, radius: 22, armCount: 2, armLength: 74, spinSpeed: -0.95, initialAngle: 1.0 },
+      { id: 'rot-3', label: 'D5', x: 824, y: 418, radius: 22, armCount: 2, armLength: 74, spinSpeed: 0.95, initialAngle: 2.1 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 190,
-        xMax: 1010,
-        sweepSpeed: 0.92,
-        phaseOffset: 0,
-        width: 102,
-      },
-      {
-        id: 'damp-2',
-        railIds: ['r2', 'r3'],
-        xMin: 190,
-        xMax: 1010,
-        sweepSpeed: 1.05,
-        phaseOffset: 1.9,
-        width: 96,
-      },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 210, xMax: 990, sweepSpeed: 0.92, phaseOffset: 0.1, width: 90 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 210, xMax: 990, sweepSpeed: 1.02, phaseOffset: 2.0, width: 90 },
     ],
   },
   {
@@ -345,98 +227,42 @@ export const LEVELS = Object.freeze([
     name: 'Resonant Basilica',
     amphitheater: 'Amphitheater VI',
     difficulty: 'Tier VI',
-    tuningNote: 'Four staggered rotors • Dual-rail dampener sweeps',
-    targetFlowSeconds: 20,
-    rails: [
-      { id: 'r1', label: 'Choir Rail', y: 205 },
-      { id: 'r2', label: 'Nave Rail', y: 360 },
-      { id: 'r3', label: 'Crypt Rail', y: 515 },
+    tuningNote: '4×4 cathedral bus • Staggered charge lanes & dual dampeners',
+    targetFlowSeconds: 22,
+    horizontalRails: [
+      { id: 'h1', label: 'Crown Rail', y: 158 },
+      { id: 'h2', label: 'Choir Rail', y: 274 },
+      { id: 'h3', label: 'Nave Rail', y: 390 },
+      { id: 'h4', label: 'Crypt Rail', y: 506 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 265 },
+      { id: 'v2', label: 'Bus D4', note: 'D4', noteHz: 293.66, x: 488 },
+      { id: 'v3', label: 'Bus G4', note: 'G4', noteHz: 392.0, x: 712 },
+      { id: 'v4', label: 'Bus C5', note: 'C5', noteHz: 523.25, x: 935 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2', 'h3', 'h4'], ['v1', 'v2', 'v3', 'v4']),
+    connections: makeFullGridConnections(
+      ['h1', 'h2', 'h3', 'h4'],
+      ['v1', 'v2', 'v3', 'v4'],
+      [['h1:v2', 'h1:v3'], ['h2:v1', 'h3:v1'], ['h3:v4', 'h4:v4']]
+    ),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v4' },
+      { id: 'n3', charge: CHARGE.POSITIVE, junctionId: 'h2:v2' },
+      { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v3' },
+      { id: 'n5', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
+      { id: 'n6', charge: CHARGE.POSITIVE, junctionId: 'h3:v4' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'C4',
-        x: 270,
-        y: 282,
-        radius: 68,
-        steps: 6,
-        initialStep: 0,
-        autoSpinSpeed: 0.28,
-        noteHz: 261.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 3, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'E4',
-        x: 490,
-        y: 438,
-        radius: 68,
-        steps: 6,
-        initialStep: 2,
-        autoSpinSpeed: -0.3,
-        noteHz: 329.63,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 3, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-3',
-        label: 'G4',
-        x: 710,
-        y: 282,
-        radius: 68,
-        steps: 6,
-        initialStep: 1,
-        autoSpinSpeed: 0.3,
-        noteHz: 392.0,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 3, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-4',
-        label: 'D5',
-        x: 930,
-        y: 438,
-        radius: 68,
-        steps: 4,
-        initialStep: 1,
-        autoSpinSpeed: -0.28,
-        noteHz: 587.33,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 2, charge: CHARGE.NEGATIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'D4', x: 376, y: 216, radius: 20, armCount: 3, armLength: 70, spinSpeed: 0.98, initialAngle: 0.5 },
+      { id: 'rot-2', label: 'G4', x: 824, y: 332, radius: 20, armCount: 3, armLength: 70, spinSpeed: -1.04, initialAngle: 1.4 },
+      { id: 'rot-3', label: 'C5', x: 600, y: 448, radius: 20, armCount: 2, armLength: 72, spinSpeed: 1.0, initialAngle: 2.2 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 180,
-        xMax: 1020,
-        sweepSpeed: 1.05,
-        phaseOffset: 0.5,
-        width: 104,
-      },
-      {
-        id: 'damp-2',
-        railIds: ['r2', 'r3'],
-        xMin: 180,
-        xMax: 1020,
-        sweepSpeed: 1.12,
-        phaseOffset: 2.6,
-        width: 104,
-      },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 205, xMax: 995, sweepSpeed: 1.05, phaseOffset: 0.5, width: 92 },
+      { id: 'damp-2', railIds: ['h3', 'h4'], xMin: 205, xMax: 995, sweepSpeed: 1.12, phaseOffset: 2.6, width: 92 },
     ],
   },
   {
@@ -444,108 +270,44 @@ export const LEVELS = Object.freeze([
     name: 'Polyphonic Bowl',
     amphitheater: 'Amphitheater VII',
     difficulty: 'Tier VII',
-    tuningNote: 'Four rails • Three overlapping acoustic dampeners',
-    targetFlowSeconds: 22,
-    rails: [
-      { id: 'r1', label: 'Tier A', y: 175 },
-      { id: 'r2', label: 'Tier B', y: 298 },
-      { id: 'r3', label: 'Tier C', y: 422 },
-      { id: 'r4', label: 'Tier D', y: 545 },
+    tuningNote: '4×5 amphitheater grid • Multi-rotor bridge interference',
+    targetFlowSeconds: 24,
+    horizontalRails: [
+      { id: 'h1', label: 'Tier A', y: 158 },
+      { id: 'h2', label: 'Tier B', y: 274 },
+      { id: 'h3', label: 'Tier C', y: 390 },
+      { id: 'h4', label: 'Tier D', y: 506 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 230 },
+      { id: 'v2', label: 'Bus D4', note: 'D4', noteHz: 293.66, x: 415 },
+      { id: 'v3', label: 'Bus E4', note: 'E4', noteHz: 329.63, x: 600 },
+      { id: 'v4', label: 'Bus G4', note: 'G4', noteHz: 392.0, x: 785 },
+      { id: 'v5', label: 'Bus C5', note: 'C5', noteHz: 523.25, x: 970 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2', 'h3', 'h4'], ['v1', 'v2', 'v3', 'v4', 'v5']),
+    connections: makeFullGridConnections(
+      ['h1', 'h2', 'h3', 'h4'],
+      ['v1', 'v2', 'v3', 'v4', 'v5'],
+      [['h1:v3', 'h2:v3'], ['h2:v2', 'h2:v3'], ['h3:v3', 'h3:v4'], ['h3:v5', 'h4:v5']]
+    ),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v1' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v4' },
+      { id: 'n3', charge: CHARGE.POSITIVE, junctionId: 'h2:v2' },
+      { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v5' },
+      { id: 'n5', charge: CHARGE.POSITIVE, junctionId: 'h3:v3' },
+      { id: 'n6', charge: CHARGE.NEGATIVE, junctionId: 'h3:v1' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'C4',
-        x: 280,
-        y: 236,
-        radius: 58,
-        steps: 6,
-        initialStep: 0,
-        autoSpinSpeed: 0.32,
-        noteHz: 261.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 3, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'E4',
-        x: 500,
-        y: 360,
-        radius: 58,
-        steps: 6,
-        initialStep: 1,
-        autoSpinSpeed: -0.34,
-        noteHz: 329.63,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 3, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-3',
-        label: 'G4',
-        x: 720,
-        y: 484,
-        radius: 58,
-        steps: 6,
-        initialStep: 0,
-        autoSpinSpeed: 0.34,
-        noteHz: 392.0,
-        railPair: ['r3', 'r4'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 3, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-4',
-        label: 'C5',
-        x: 920,
-        y: 236,
-        radius: 58,
-        steps: 8,
-        initialStep: 2,
-        autoSpinSpeed: -0.36,
-        noteHz: 523.25,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 4, charge: CHARGE.POSITIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'D4', x: 322, y: 216, radius: 20, armCount: 3, armLength: 68, spinSpeed: 1.08, initialAngle: 0.2 },
+      { id: 'rot-2', label: 'E4', x: 508, y: 332, radius: 20, armCount: 4, armLength: 68, spinSpeed: -1.12, initialAngle: 0.9 },
+      { id: 'rot-3', label: 'G4', x: 878, y: 332, radius: 20, armCount: 3, armLength: 68, spinSpeed: 1.12, initialAngle: 1.7 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 180,
-        xMax: 1020,
-        sweepSpeed: 1.15,
-        phaseOffset: 0.2,
-        width: 96,
-      },
-      {
-        id: 'damp-2',
-        railIds: ['r2', 'r3'],
-        xMin: 180,
-        xMax: 1020,
-        sweepSpeed: 1.25,
-        phaseOffset: 2.1,
-        width: 96,
-      },
-      {
-        id: 'damp-3',
-        railIds: ['r3', 'r4'],
-        xMin: 180,
-        xMax: 1020,
-        sweepSpeed: 1.08,
-        phaseOffset: 4.2,
-        width: 96,
-      },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 190, xMax: 1010, sweepSpeed: 1.15, phaseOffset: 0.2, width: 92 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 190, xMax: 1010, sweepSpeed: 1.25, phaseOffset: 2.1, width: 92 },
+      { id: 'damp-3', railIds: ['h3', 'h4'], xMin: 190, xMax: 1010, sweepSpeed: 1.08, phaseOffset: 4.2, width: 92 },
     ],
   },
   {
@@ -553,142 +315,86 @@ export const LEVELS = Object.freeze([
     name: 'Grand Resonance Bowl',
     amphitheater: 'Amphitheater VIII',
     difficulty: 'Tier VIII',
-    tuningNote: 'Five-rotor matrix • Full-spectrum acoustic dampeners',
-    targetFlowSeconds: 25,
-    rails: [
-      { id: 'r1', label: 'Crown Bus', y: 175 },
-      { id: 'r2', label: 'Upper Arc', y: 298 },
-      { id: 'r3', label: 'Lower Arc', y: 422 },
-      { id: 'r4', label: 'Foundation', y: 545 },
+    tuningNote: '4×5 full commutator matrix • High-speed rotors & phased dampeners',
+    targetFlowSeconds: 26,
+    horizontalRails: [
+      { id: 'h1', label: 'Crown Bus', y: 158 },
+      { id: 'h2', label: 'Upper Arc', y: 274 },
+      { id: 'h3', label: 'Lower Arc', y: 390 },
+      { id: 'h4', label: 'Foundation', y: 506 },
+    ],
+    verticalRails: [
+      { id: 'v1', label: 'Bus C4', note: 'C4', noteHz: 261.63, x: 225 },
+      { id: 'v2', label: 'Bus D4', note: 'D4', noteHz: 293.66, x: 412 },
+      { id: 'v3', label: 'Bus G4', note: 'G4', noteHz: 392.0, x: 600 },
+      { id: 'v4', label: 'Bus A4', note: 'A4', noteHz: 440.0, x: 788 },
+      { id: 'v5', label: 'Bus E5', note: 'E5', noteHz: 659.25, x: 975 },
+    ],
+    junctions: makeGridJunctions(['h1', 'h2', 'h3', 'h4'], ['v1', 'v2', 'v3', 'v4', 'v5']),
+    connections: makeFullGridConnections(
+      ['h1', 'h2', 'h3', 'h4'],
+      ['v1', 'v2', 'v3', 'v4', 'v5'],
+      [['h1:v1', 'h1:v2'], ['h2:v3', 'h3:v3'], ['h2:v4', 'h2:v5'], ['h4:v2', 'h4:v3']]
+    ),
+    nodes: [
+      { id: 'n1', charge: CHARGE.POSITIVE, junctionId: 'h1:v2' },
+      { id: 'n2', charge: CHARGE.NEGATIVE, junctionId: 'h1:v5' },
+      { id: 'n3', charge: CHARGE.POSITIVE, junctionId: 'h2:v1' },
+      { id: 'n4', charge: CHARGE.NEGATIVE, junctionId: 'h2:v3' },
+      { id: 'n5', charge: CHARGE.POSITIVE, junctionId: 'h3:v4' },
+      { id: 'n6', charge: CHARGE.NEGATIVE, junctionId: 'h3:v2' },
+      { id: 'n7', charge: CHARGE.POSITIVE, junctionId: 'h4:v5' },
     ],
     rotors: [
-      {
-        id: 'rot-1',
-        label: 'C4',
-        x: 240,
-        y: 236,
-        radius: 56,
-        steps: 8,
-        initialStep: 0,
-        autoSpinSpeed: 0.36,
-        noteHz: 261.63,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 4, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-2',
-        label: 'D4',
-        x: 420,
-        y: 360,
-        radius: 56,
-        steps: 6,
-        initialStep: 1,
-        autoSpinSpeed: -0.38,
-        noteHz: 293.66,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 3, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-3',
-        label: 'G4',
-        x: 600,
-        y: 484,
-        radius: 56,
-        steps: 8,
-        initialStep: 0,
-        autoSpinSpeed: 0.4,
-        noteHz: 392.0,
-        railPair: ['r3', 'r4'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 4, charge: CHARGE.NEGATIVE },
-        ],
-      },
-      {
-        id: 'rot-4',
-        label: 'A4',
-        x: 780,
-        y: 236,
-        radius: 56,
-        steps: 6,
-        initialStep: 2,
-        autoSpinSpeed: -0.4,
-        noteHz: 440.0,
-        railPair: ['r1', 'r2'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.NEGATIVE },
-          { slotOffset: 3, charge: CHARGE.POSITIVE },
-        ],
-      },
-      {
-        id: 'rot-5',
-        label: 'E5',
-        x: 960,
-        y: 360,
-        radius: 56,
-        steps: 8,
-        initialStep: 3,
-        autoSpinSpeed: 0.42,
-        noteHz: 659.25,
-        railPair: ['r2', 'r3'],
-        contacts: [
-          { slotOffset: 0, charge: CHARGE.POSITIVE },
-          { slotOffset: 4, charge: CHARGE.NEGATIVE },
-        ],
-      },
+      { id: 'rot-1', label: 'C4', x: 318, y: 216, radius: 20, armCount: 4, armLength: 68, spinSpeed: 1.2, initialAngle: 0.1 },
+      { id: 'rot-2', label: 'G4', x: 694, y: 216, radius: 20, armCount: 4, armLength: 68, spinSpeed: -1.24, initialAngle: 0.8 },
+      { id: 'rot-3', label: 'A4', x: 506, y: 448, radius: 20, armCount: 4, armLength: 68, spinSpeed: 1.28, initialAngle: 1.5 },
+      { id: 'rot-4', label: 'E5', x: 882, y: 448, radius: 20, armCount: 4, armLength: 68, spinSpeed: -1.3, initialAngle: 2.2 },
     ],
     dampeners: [
-      {
-        id: 'damp-1',
-        railIds: ['r1', 'r2'],
-        xMin: 165,
-        xMax: 1035,
-        sweepSpeed: 1.28,
-        phaseOffset: 0,
-        width: 102,
-      },
-      {
-        id: 'damp-2',
-        railIds: ['r2', 'r3'],
-        xMin: 165,
-        xMax: 1035,
-        sweepSpeed: 1.38,
-        phaseOffset: 2.1,
-        width: 102,
-      },
-      {
-        id: 'damp-3',
-        railIds: ['r3', 'r4'],
-        xMin: 165,
-        xMax: 1035,
-        sweepSpeed: 1.22,
-        phaseOffset: 4.3,
-        width: 102,
-      },
+      { id: 'damp-1', railIds: ['h1', 'h2'], xMin: 185, xMax: 1015, sweepSpeed: 1.28, phaseOffset: 0, width: 94 },
+      { id: 'damp-2', railIds: ['h2', 'h3'], xMin: 185, xMax: 1015, sweepSpeed: 1.38, phaseOffset: 2.1, width: 94 },
+      { id: 'damp-3', railIds: ['h3', 'h4'], xMin: 185, xMax: 1015, sweepSpeed: 1.22, phaseOffset: 4.3, width: 94 },
     ],
   },
 ]);
 
-/**
- * Retrieve a level definition by 1-based stage ID.
- * Falls back to stage 1 if out of range.
- */
 export function getLevelById(levelId) {
   return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
 }
 
 /**
- * Create a mutable runtime snapshot of a level blueprint so restarts and
- * stage switches never mutate static level definitions.
+ * Create a mutable runtime snapshot of a level blueprint with resolved
+ * junction coordinates, mallet pitch bars, and initial node positions.
  */
 export function createLevelRuntime(levelId) {
   const blueprint = getLevelById(levelId);
+  const hMap = new Map(blueprint.horizontalRails.map((r) => [r.id, r]));
+  const vMap = new Map(blueprint.verticalRails.map((r) => [r.id, r]));
+
+  const junctions = blueprint.junctions.map((j) => {
+    const hr = hMap.get(j.hId);
+    const vr = vMap.get(j.vId);
+    return {
+      ...j,
+      x: vr ? vr.x : 0,
+      y: hr ? hr.y : 0,
+    };
+  });
+  const jMap = new Map(junctions.map((j) => [j.id, j]));
+
+  const malletBars = blueprint.verticalRails.map((vr) => ({
+    id: `mallet-${vr.id}`,
+    vRailId: vr.id,
+    note: vr.note,
+    noteHz: vr.noteHz,
+    x: vr.x,
+    y: 618,
+    width: 92,
+    height: 44,
+    strikeTimer: 0,
+  }));
+
   return {
     id: blueprint.id,
     name: blueprint.name,
@@ -696,29 +402,44 @@ export function createLevelRuntime(levelId) {
     difficulty: blueprint.difficulty,
     tuningNote: blueprint.tuningNote,
     targetFlowSeconds: blueprint.targetFlowSeconds,
-    rails: blueprint.rails.map((rail) => ({
-      ...rail,
+    horizontalRails: blueprint.horizontalRails.map((r) => ({
+      ...r,
       activeCharges: [],
       hasFault: false,
       isEnergized: false,
     })),
-    rotors: blueprint.rotors.map((rotor) => {
-      const stepAngle = (Math.PI * 2) / rotor.steps;
-      const initialAngle = rotor.initialStep * stepAngle;
+    verticalRails: blueprint.verticalRails.map((r) => ({
+      ...r,
+      activeCharges: [],
+      hasFault: false,
+      isEnergized: false,
+    })),
+    junctions,
+    connections: blueprint.connections.map(([a, b]) => [a, b]),
+    renderedConnections: [],
+    targetIndicators: [],
+    selectedNodeId: null,
+    nodes: blueprint.nodes.map((n) => {
+      const j = jMap.get(n.junctionId) || junctions[0];
       return {
-        ...rotor,
-        stepIndex: rotor.initialStep,
-        angle: initialAngle,
-        targetAngle: initialAngle,
+        ...n,
+        x: j.x,
+        y: j.y,
+        targetX: j.x,
+        targetY: j.y,
         isHovered: false,
         isDampened: false,
-        pulseTimer: 0,
-        contacts: rotor.contacts.map((c) => ({ ...c })),
+        rejectTimer: 0,
       };
     }),
-    dampeners: blueprint.dampeners.map((damp) => ({
-      ...damp,
-      currentX: (damp.xMin + damp.xMax) / 2,
+    malletBars,
+    rotors: blueprint.rotors.map((rot) => ({
+      ...rot,
+      angle: rot.initialAngle || 0,
+    })),
+    dampeners: blueprint.dampeners.map((d) => ({
+      ...d,
+      currentX: (d.xMin + d.xMax) * 0.5,
     })),
   };
 }

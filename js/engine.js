@@ -1,8 +1,15 @@
 import { GAME_STATES, SIM_CONFIG } from './config.js';
-import { findRotorAtPoint } from './collision.js';
-import { LEVELS, createLevelRuntime } from './levels.js';
 import {
-  applyRotorTapPhysics,
+  findJunctionAtPoint,
+  findMalletBarAtPoint,
+  findNodeAtPoint,
+  isJunctionDampened,
+  isTransitionBlockedByRotor,
+} from './collision.js';
+import { LEVELS, createLevelRuntime } from './levels.js';
+import { evaluateTargetIndicators } from './network.js';
+import {
+  attemptNodeSwitch,
   stepMenuPhysics,
   stepPlayingPhysics,
 } from './physics.js';
@@ -11,8 +18,8 @@ import { GameStateManager } from './state.js';
 /**
  * Core HTML5 Canvas game engine.
  * Owns the single requestAnimationFrame loop, delta-time clamping,
- * visibility pause protection, and coordination across state, physics,
- * input, audio, and rendering.
+ * visibility pause protection, and coordination across state, network,
+ * physics, input, audio, and rendering.
  */
 export class GameEngine {
   constructor({ renderer, audio, input = null, onStateChange, onHudUpdate, onToast }) {
@@ -44,9 +51,6 @@ export class GameEngine {
     this.input = input;
   }
 
-  /**
-   * Start the single requestAnimationFrame loop (guarded against duplicate loops).
-   */
   start() {
     if (this._isRunning) return;
     this._isRunning = true;
@@ -60,9 +64,6 @@ export class GameEngine {
     this._scheduleNextFrame();
   }
 
-  /**
-   * Stop the requestAnimationFrame loop cleanly.
-   */
   stop() {
     this._isRunning = false;
     if (this._rafId !== null) {
@@ -83,7 +84,6 @@ export class GameEngine {
         this.pause();
       }
     } else {
-      // Prevent huge delta-time spike when tab returns to foreground
       this._lastTimestamp = performance.now();
     }
   }
@@ -114,7 +114,7 @@ export class GameEngine {
     this.stateManager.setState(GAME_STATES.PLAYING);
     this.stateManager.notify(this.level);
     this._emitHudUpdate();
-    this.onToast?.(`${this.level.amphitheater}: ${this.level.name}`, false);
+    this.onToast?.(`${this.level.amphitheater}: Tap a + or − node to switch rails`, false);
   }
 
   restartLevel() {
@@ -179,9 +179,6 @@ export class GameEngine {
     this._scheduleNextFrame();
   }
 
-  /**
-   * Consume buffered pointer hover and tap actions before physics update.
-   */
   processInput() {
     if (!this.input) return;
 
@@ -191,11 +188,22 @@ export class GameEngine {
     }
 
     const hoverPt = this.input.getHoverPoint();
-    const hoveredRotor = findRotorAtPoint(this.level.rotors, hoverPt);
-    for (const rotor of this.level.rotors) {
-      rotor.isHovered = hoveredRotor ? rotor.id === hoveredRotor.id : false;
+    const hoveredNode = findNodeAtPoint(this.level.nodes, hoverPt);
+    const hoveredJunction =
+      this.level.selectedNodeId && !hoveredNode
+        ? findJunctionAtPoint(this.level.junctions, hoverPt)
+        : null;
+    const hoveredMallet =
+      this.level.selectedNodeId && !hoveredNode && !hoveredJunction
+        ? findMalletBarAtPoint(this.level.malletBars, hoverPt)
+        : null;
+
+    for (const node of this.level.nodes) {
+      node.isHovered = hoveredNode ? node.id === hoveredNode.id : false;
     }
-    this.renderer.canvas.style.cursor = hoveredRotor ? 'pointer' : 'default';
+
+    this.renderer.canvas.style.cursor =
+      hoveredNode || hoveredJunction || hoveredMallet ? 'pointer' : 'default';
 
     const actions = this.input.drainActions();
     for (const action of actions) {
@@ -207,31 +215,97 @@ export class GameEngine {
 
   _handleTapAction(point) {
     if (this.stateManager.state !== GAME_STATES.PLAYING) return;
-    const rotor = findRotorAtPoint(this.level.rotors, point);
-    if (!rotor) return;
-
     this.audio.unlock();
-    const outcome = applyRotorTapPhysics(this.stateManager, rotor);
 
-    if (outcome.event === 'ROTOR_INDEXED') {
-      this.audio.playMalletHit(rotor.noteHz);
-    } else if (outcome.event === 'DAMPENER_BLOCKED') {
-      this.audio.playDampenedThud();
-      this.onToast?.('Dampener active — time rotor adjustments between sweeps!', true);
-    } else if (outcome.event === 'DAMPENER_LIFE_LOST') {
-      this.audio.playFaultAlert();
-      this.onToast?.(`Dampener lockout! Lives remaining: ${outcome.lives}`, true);
-    } else if (outcome.event === 'GAME_OVER') {
+    // 1. Check if player tapped a charge node (+ / -)
+    const tappedNode = findNodeAtPoint(this.level.nodes, point);
+    if (tappedNode) {
+      if (this.level.selectedNodeId === tappedNode.id) {
+        this.level.selectedNodeId = null;
+      } else {
+        this.level.selectedNodeId = tappedNode.id;
+        const j = this.level.junctions.find((jn) => jn.id === tappedNode.junctionId);
+        const mallet = j ? this.level.malletBars.find((b) => b.vRailId === j.vId) : null;
+        this.audio.playMalletHit((mallet?.noteHz || 329.63) * 0.75);
+      }
+      this._refreshIndicators();
+      return;
+    }
+
+    const selectedNode = this.level.nodes.find((n) => n.id === this.level.selectedNodeId) || null;
+
+    // 2. Check if player tapped a mallet pitch bar beneath a vertical rail
+    const tappedMallet = findMalletBarAtPoint(this.level.malletBars, point);
+    if (tappedMallet) {
+      tappedMallet.strikeTimer = 0.25;
+      if (!selectedNode) {
+        this.audio.playMalletHit(tappedMallet.noteHz);
+        this.onToast?.('Select a + or − charge node first to switch rails', false);
+        return;
+      }
+      const currentJ = this.level.junctions.find((j) => j.id === selectedNode.junctionId);
+      const targetJ = currentJ
+        ? this.level.junctions.find(
+            (j) => j.hId === currentJ.hId && j.vId === tappedMallet.vRailId
+          )
+        : null;
+      if (!targetJ) {
+        this.audio.playDampenedThud();
+        this.onToast?.('No rail intersection on that mallet column.', true);
+        return;
+      }
+      this._executeNodeSwitch(selectedNode, targetJ.id);
+      return;
+    }
+
+    // 3. Check if player tapped a rail junction while a node is selected
+    if (selectedNode) {
+      const tappedJunction = findJunctionAtPoint(this.level.junctions, point);
+      if (tappedJunction) {
+        this._executeNodeSwitch(selectedNode, tappedJunction.id);
+        return;
+      }
+      // Tapping empty stage clears selection
+      this.level.selectedNodeId = null;
+      this._refreshIndicators();
+    }
+  }
+
+  _executeNodeSwitch(node, targetJunctionId) {
+    const outcome = attemptNodeSwitch(this.stateManager, this.level, node, targetJunctionId);
+
+    if (outcome.valid) {
+      this.audio.playMalletHit(outcome.noteHz);
+      this._refreshIndicators();
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.gameOver) {
       this._triggerGameOver(outcome.reason);
       return;
     }
 
+    if (outcome.lifeLost) {
+      this.audio.playFaultAlert();
+    } else {
+      this.audio.playDampenedThud();
+    }
+
+    this.onToast?.(outcome.reason, true);
+    this._refreshIndicators();
     this._emitHudUpdate();
   }
 
-  /**
-   * Advance simulation state by clamped delta time dt (seconds).
-   */
+  _refreshIndicators() {
+    const selectedNode = this.level.nodes.find((n) => n.id === this.level.selectedNodeId) || null;
+    evaluateTargetIndicators(this.level, selectedNode, (node, targetJ) => {
+      const blockedRotor = isTransitionBlockedByRotor(node, targetJ, this.level.rotors);
+      const blockedDamp = node.isDampened || isJunctionDampened(targetJ, this.level.dampeners);
+      return blockedRotor || blockedDamp;
+    });
+  }
+
   update(dt) {
     const state = this.stateManager.state;
 
@@ -282,9 +356,6 @@ export class GameEngine {
     }
   }
 
-  /**
-   * Render the current amphitheater frame.
-   */
   render() {
     this.renderer.render({
       state: this.stateManager.state,
@@ -316,9 +387,6 @@ export class GameEngine {
     this.onHudUpdate?.(this.stateManager.getSnapshot(this.level));
   }
 
-  /**
-   * Release animation frames, listeners, and child references to prevent leaks.
-   */
   destroy() {
     this.stop();
     this._unsubscribeState?.();
