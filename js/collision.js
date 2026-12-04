@@ -116,6 +116,52 @@ export function isTransitionBlockedByRotor(fromPoint, toPoint, rotors) {
 }
 
 /**
+ * Detect active collision between a moving charge node and any spinning rotor arm.
+ * Returns the colliding rotor or null.
+ */
+export function checkNodeRotorCollision(node, rotors) {
+  if (!node || !rotors || rotors.length === 0) return null;
+  const collisionRadiusSq = 20 * 20; // node radius (15.5) + arm thickness (~4.5)
+
+  for (const rotor of rotors) {
+    const armStep = (Math.PI * 2) / rotor.armCount;
+    for (let i = 0; i < rotor.armCount; i += 1) {
+      const a = rotor.angle + i * armStep;
+      const tipX = rotor.x + Math.cos(a) * rotor.armLength;
+      const tipY = rotor.y + Math.sin(a) * rotor.armLength;
+      if (distSqPointToSegment(node.x, node.y, rotor.x, rotor.y, tipX, tipY) <= collisionRadiusSq) {
+        return rotor;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Flag rendered rail connections currently intersected by spinning rotor arms.
+ */
+export function updateRotorRailIntersections(rotors, renderedConnections) {
+  if (!rotors || !renderedConnections) return;
+
+  for (const edge of renderedConnections) {
+    edge.blockedByRotor = false;
+    for (const rotor of rotors) {
+      const armStep = (Math.PI * 2) / rotor.armCount;
+      for (let i = 0; i < rotor.armCount; i += 1) {
+        const a = rotor.angle + i * armStep;
+        const tipX = rotor.x + Math.cos(a) * rotor.armLength;
+        const tipY = rotor.y + Math.sin(a) * rotor.armLength;
+        if (segmentsIntersect(edge.x1, edge.y1, edge.x2, edge.y2, rotor.x, rotor.y, tipX, tipY)) {
+          edge.blockedByRotor = true;
+          break;
+        }
+      }
+      if (edge.blockedByRotor) break;
+    }
+  }
+}
+
+/**
  * Update acoustic dampener sweep positions and flag overlapping nodes/junctions.
  */
 export function updateDampenerCollisions(levelRuntime, elapsedSeconds) {

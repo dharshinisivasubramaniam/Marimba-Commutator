@@ -43,6 +43,7 @@ export class UIController {
       hudFlowWrap: document.getElementById('hud-flow-bar-wrap'),
       hudFlowBar: document.getElementById('hud-flow-bar'),
       hudFlowValue: document.getElementById('hud-flow-value'),
+      btnRotorSpeed: document.getElementById('btn-rotor-speed'),
       hudRotorSpeedValue: document.getElementById('hud-rotor-speed-value'),
       hudLivesPips: document.getElementById('hud-lives-pips'),
       hudTimerValue: document.getElementById('hud-timer-value'),
@@ -84,6 +85,7 @@ export class UIController {
       btnSettingsBack: document.getElementById('btn-settings-back'),
       btnSettingSound: document.getElementById('btn-setting-sound'),
       btnSettingMotion: document.getElementById('btn-setting-motion'),
+      btnSettingRotorSpeed: document.getElementById('btn-setting-rotor-speed'),
       btnSettingHints: document.getElementById('btn-setting-hints'),
       btnSettingsReset: document.getElementById('btn-settings-reset'),
       btnSettingsDone: document.getElementById('btn-settings-done'),
@@ -143,6 +145,12 @@ export class UIController {
         this.preferences.reducedMotion ? 'Reduced motion enabled' : 'Standard motion enabled'
       );
     }, opts);
+    this.els.btnSettingRotorSpeed.addEventListener('click', () => {
+      const next = this.actions.onCycleRotorSpeed?.();
+      if (next !== undefined) {
+        this.els.btnSettingRotorSpeed.textContent = `${next.toFixed(2).replace(/\.00$/, '.0')}×`;
+      }
+    }, opts);
     this.els.btnSettingHints.addEventListener('click', () => {
       this.preferences.showHints = !this.preferences.showHints;
       this.els.controlBar.classList.toggle('is-hidden-hints', !this.preferences.showHints);
@@ -159,6 +167,8 @@ export class UIController {
       this._syncToggleButton(this.els.btnSettingMotion, false);
       this._syncToggleButton(this.els.btnSettingHints, true);
       this.actions.onReducedMotionChange?.(false);
+      this.actions.onResetRotorSpeed?.();
+      this.els.btnSettingRotorSpeed.textContent = '1.0×';
       this.actions.onSetMuted?.(false);
       this.showToast('Preferences reset to defaults');
     }, opts);
@@ -168,6 +178,12 @@ export class UIController {
     this.els.btnHowtoPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
 
     // HUD Controls
+    this.els.btnRotorSpeed.addEventListener('click', () => {
+      const next = this.actions.onCycleRotorSpeed?.();
+      if (next !== undefined) {
+        this.els.btnSettingRotorSpeed.textContent = `${next.toFixed(2).replace(/\.00$/, '.0')}×`;
+      }
+    }, opts);
     this.els.btnMute.addEventListener('click', () => this.actions.onToggleMute(), opts);
     this.els.btnRestartHud.addEventListener('click', () => this.actions.onRestart(), opts);
     this.els.btnPause.addEventListener('click', () => this.actions.onPauseToggle(), opts);
@@ -299,6 +315,7 @@ export class UIController {
     score = 0,
     flowPercent = 0,
     rotorRpm = 0,
+    rotorSpeedMultiplier = 1.0,
     lives = 3,
     maxLives = 3,
     timerSeconds = 0,
@@ -316,7 +333,9 @@ export class UIController {
     this.els.hudFlowWrap.setAttribute('aria-valuenow', String(flowPercent));
     this.els.hudFlowValue.textContent = `${flowPercent}%`;
 
-    this.els.hudRotorSpeedValue.textContent = `${rotorRpm} RPM`;
+    const speedLabel = `${rotorSpeedMultiplier.toFixed(2).replace(/\.00$/, '.0')}×`;
+    this.els.hudRotorSpeedValue.textContent = `${rotorRpm} RPM · ${speedLabel}`;
+    this.els.btnSettingRotorSpeed.textContent = speedLabel;
     this.els.hudTimerValue.textContent = formatTimer(timerSeconds);
 
     const pips = this.els.hudLivesPips.querySelectorAll('.life-pip');

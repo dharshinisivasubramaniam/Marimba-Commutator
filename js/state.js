@@ -34,6 +34,7 @@ export class GameStateManager {
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = 10;
     this.rotorRpm = 0;
+    this.rotorSpeedMultiplier = 1.0;
     this.stageTimerSeconds = 0;
     this.ambientSeconds = 0;
     this.comboStreak = 0;
@@ -106,6 +107,7 @@ export class GameStateManager {
       stability: Math.round(this.stability),
       flowPercent: this.flowPercent,
       rotorRpm: this.rotorRpm,
+      rotorSpeedMultiplier: this.rotorSpeedMultiplier,
       timerSeconds: this.stageTimerSeconds,
       anyRotorDampened: this.anyRotorDampened,
       faultReason: this.faultReason,

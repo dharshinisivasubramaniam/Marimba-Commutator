@@ -119,6 +119,16 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.telemetry-pill--interactive {
+  color: inherit;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.telemetry-pill--interactive:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-brass);
+}
+
 .telemetry-pill__label {
   font-size: var(--text-2xs);
   font-weight: 600;

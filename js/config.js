@@ -26,13 +26,18 @@ export const STAGE_METRICS = Object.freeze({
 export const SIM_CONFIG = Object.freeze({
   MAX_DT: 0.05,
   ROTOR_LERP_RATE: 14,
+  ROTOR_SPEED_SMOOTHING: 8,
+  NODE_TRANSIT_SECONDS: 0.28,
   MAX_LIVES: 3,
   FAULT_STABILITY_DRAIN: 42,
   FLOW_STABILITY_REGEN: 10,
   DAMPENER_TAP_STABILITY_PENALTY: 35,
+  ROTOR_COLLISION_STABILITY_PENALTY: 28,
   ROTOR_INDEX_SCORE: 25,
   FLOW_SCORE_PER_SEC: 14,
 });
+
+export const ROTOR_SPEED_PRESETS = Object.freeze([0.75, 1.0, 1.25, 1.5]);
 
 export const PALETTE = Object.freeze({
   bgAmphitheater: '#0b0e14',

@@ -1,9 +1,11 @@
 import { SIM_CONFIG } from './config.js';
 import {
+  checkNodeRotorCollision,
   evaluateDcContinuity,
   isJunctionDampened,
   isTransitionBlockedByRotor,
   updateDampenerCollisions,
+  updateRotorRailIntersections,
 } from './collision.js';
 import {
   evaluateActiveConnections,
@@ -14,44 +16,142 @@ import {
 
 const TWO_PI = Math.PI * 2;
 
-export function computeRotorRpm(level) {
+function smoothstep(t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+/**
+ * Compute average effective rotor RPM from active rotors.
+ */
+export function computeRotorRpm(level, speedMultiplier = 1.0) {
   if (!level || !level.rotors || level.rotors.length === 0) return 0;
   let total = 0;
   for (const rotor of level.rotors) {
-    total += Math.abs(rotor.spinSpeed);
+    const activeSpeed =
+      rotor.currentSpinSpeed !== undefined
+        ? Math.abs(rotor.currentSpinSpeed)
+        : Math.abs(rotor.spinSpeed * speedMultiplier);
+    total += activeSpeed;
   }
   const avg = total / level.rotors.length;
   return avg > 0 ? Math.max(6, Math.round(((avg * 60) / TWO_PI) * 10)) : 0;
+}
+
+/**
+ * Update rotor angular velocities (with configurable speed multiplier & wave modulation)
+ * and advance rotor angles smoothly via delta time.
+ */
+function updateRotors(level, elapsedSeconds, speedMultiplier, dt) {
+  const speedAlpha = 1 - Math.exp(-SIM_CONFIG.ROTOR_SPEED_SMOOTHING * dt);
+
+  for (const rotor of level.rotors) {
+    if (rotor.collisionTimer > 0) {
+      rotor.collisionTimer = Math.max(0, rotor.collisionTimer - dt);
+    }
+
+    const dir = rotor.spinSpeed >= 0 ? 1 : -1;
+    const wave =
+      rotor.speedWaveAmp && rotor.speedWaveFreq
+        ? Math.sin(elapsedSeconds * rotor.speedWaveFreq) * rotor.speedWaveAmp * dir
+        : 0;
+
+    rotor.targetSpinSpeed = (rotor.spinSpeed + wave) * speedMultiplier;
+    rotor.currentSpinSpeed += (rotor.targetSpinSpeed - rotor.currentSpinSpeed) * speedAlpha;
+    rotor.angle += rotor.currentSpinSpeed * dt;
+  }
 }
 
 export function stepMenuPhysics(stateManager, level, dt) {
   const rate = stateManager.reducedMotion ? 0.25 : 0.65;
   stateManager.ambientSeconds += dt * rate;
 
-  for (const rotor of level.rotors) {
-    rotor.angle += rotor.spinSpeed * dt * rate;
-  }
+  updateRotors(level, stateManager.ambientSeconds, stateManager.rotorSpeedMultiplier, dt * rate);
 
   stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
   const fault = evaluateRailOccupancy(level);
   const connEval = evaluateActiveConnections(level);
+  updateRotorRailIntersections(level.rotors, level.renderedConnections);
   const continuity = evaluateDcContinuity(level, fault, connEval);
 
   stateManager.flowPercent = Math.round(continuity.ratio * 100);
-  stateManager.rotorRpm = computeRotorRpm(level);
+  stateManager.rotorRpm = computeRotorRpm(level, stateManager.rotorSpeedMultiplier);
 }
 
 export function stepPlayingPhysics(stateManager, level, dt) {
   stateManager.ambientSeconds += dt;
   stateManager.stageTimerSeconds += dt;
 
-  // Smooth node switching motion & feedback timers
-  const moveAlpha = 1 - Math.exp(-16 * dt);
+  // 1. Update rotor angular physics
+  updateRotors(level, stateManager.ambientSeconds, stateManager.rotorSpeedMultiplier, dt);
+
+  // 2. Advance timed node transit & detect mid-transit rotor collisions
+  let rotorCollisionOutcome = null;
+
   for (const node of level.nodes) {
-    node.x += (node.targetX - node.x) * moveAlpha;
-    node.y += (node.targetY - node.y) * moveAlpha;
     if (node.rejectTimer > 0) {
       node.rejectTimer = Math.max(0, node.rejectTimer - dt);
+    }
+
+    if (node.isMoving) {
+      node.moveProgress = Math.min(
+        1,
+        node.moveProgress + dt / Math.max(0.08, node.transitDuration)
+      );
+      const eased = smoothstep(node.moveProgress);
+      node.x = node.fromX + (node.targetX - node.fromX) * eased;
+      node.y = node.fromY + (node.targetY - node.fromY) * eased;
+
+      // Check collision with spinning rotor arms while traveling along rail
+      const hitRotor = checkNodeRotorCollision(node, level.rotors);
+      if (hitRotor) {
+        hitRotor.collisionTimer = 0.4;
+        node.isMoving = false;
+        node.moveProgress = 1;
+        // Deflect safely back to origin junction (preserving charge restrictions)
+        node.junctionId = node.fromJunctionId;
+        node.targetX = node.fromX;
+        node.targetY = node.fromY;
+        node.x = node.fromX;
+        node.y = node.fromY;
+        node.rejectTimer = 0.42;
+
+        stateManager.comboStreak = 0;
+        stateManager.stability = Math.max(
+          0,
+          stateManager.stability - SIM_CONFIG.ROTOR_COLLISION_STABILITY_PENALTY
+        );
+
+        if (stateManager.stability <= 0) {
+          stateManager.lives = Math.max(0, stateManager.lives - 1);
+          if (stateManager.lives <= 0) {
+            rotorCollisionOutcome = {
+              event: 'GAME_OVER',
+              reason: `Rotor ${hitRotor.label} impact drained final resonance life.`,
+            };
+          } else {
+            stateManager.stability = 100;
+            rotorCollisionOutcome = {
+              event: 'ROTOR_COLLISION_LIFE_LOST',
+              rotor: hitRotor,
+              lives: stateManager.lives,
+            };
+          }
+        } else {
+          rotorCollisionOutcome = {
+            event: 'ROTOR_COLLISION',
+            rotor: hitRotor,
+            node,
+          };
+        }
+      } else if (node.moveProgress >= 1) {
+        node.isMoving = false;
+        node.x = node.targetX;
+        node.y = node.targetY;
+        node.fromX = node.targetX;
+        node.fromY = node.targetY;
+        node.fromJunctionId = node.junctionId;
+      }
     }
   }
 
@@ -61,26 +161,26 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     }
   }
 
-  // Rotate obstacle hubs
-  for (const rotor of level.rotors) {
-    rotor.angle += rotor.spinSpeed * dt;
-  }
-
-  // Sweep dampeners & evaluate network state
+  // 3. Sweep dampeners & evaluate network occupancy/connections
   stateManager.anyRotorDampened = updateDampenerCollisions(level, stateManager.ambientSeconds);
   const fault = evaluateRailOccupancy(level);
   stateManager.activeFault = fault.primaryFault;
   const connEval = evaluateActiveConnections(level);
+  updateRotorRailIntersections(level.rotors, level.renderedConnections);
   const continuity = evaluateDcContinuity(level, fault, connEval);
-  stateManager.rotorRpm = computeRotorRpm(level);
+  stateManager.rotorRpm = computeRotorRpm(level, stateManager.rotorSpeedMultiplier);
 
-  // Refresh live valid/invalid indicators for currently selected node
+  // 4. Refresh live valid/invalid indicators for selected node
   const selectedNode = level.nodes.find((n) => n.id === level.selectedNodeId) || null;
   evaluateTargetIndicators(level, selectedNode, (node, targetJ) => {
     const blockedRotor = isTransitionBlockedByRotor(node, targetJ, level.rotors);
     const blockedDamp = node.isDampened || isJunctionDampened(targetJ, level.dampeners);
     return blockedRotor || blockedDamp;
   });
+
+  if (rotorCollisionOutcome) {
+    return rotorCollisionOutcome;
+  }
 
   if (fault.hasFault && fault.primaryFault) {
     stateManager.stability = Math.max(
@@ -133,10 +233,16 @@ export function stepPlayingPhysics(stateManager, level, dt) {
 }
 
 /**
- * Execute mallet-controlled node switching onto a target junction if valid.
+ * Execute mallet-controlled node switching onto a target junction.
+ * Transit speed adapts cleanly with rotor timing multiplier, and all
+ * charge restrictions are strictly enforced before departing.
  */
 export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
   if (!node) return { valid: false, reason: 'No node selected.' };
+
+  if (node.isMoving) {
+    return { valid: false, reason: 'Node is currently switching rails.' };
+  }
 
   if (node.isDampened) {
     node.rejectTimer = 0.35;
@@ -189,9 +295,16 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
     return { valid: false, reason: check.reason };
   }
 
+  node.fromJunctionId = node.junctionId;
+  node.fromX = node.x;
+  node.fromY = node.y;
   node.junctionId = targetJunction.id;
   node.targetX = targetJunction.x;
   node.targetY = targetJunction.y;
+  node.isMoving = true;
+  node.moveProgress = 0;
+  node.transitDuration =
+    SIM_CONFIG.NODE_TRANSIT_SECONDS / Math.max(0.75, stateManager.rotorSpeedMultiplier);
 
   const malletBar = level.malletBars.find((b) => b.vRailId === targetJunction.vId);
   if (malletBar) {

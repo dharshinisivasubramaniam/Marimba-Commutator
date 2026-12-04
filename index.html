@@ -36,10 +36,10 @@
           <span class="telemetry-pill__value telemetry-pill__value--cyan" id="hud-flow-value">0%</span>
         </div>
 
-        <div class="telemetry-pill" title="Rotor Speed">
+        <button type="button" class="telemetry-pill telemetry-pill--interactive" id="btn-rotor-speed" title="Click to adjust rotor speed">
           <span class="telemetry-pill__label">Rotor</span>
-          <span class="telemetry-pill__value" id="hud-rotor-speed-value">0 RPM</span>
-        </div>
+          <span class="telemetry-pill__value telemetry-pill__value--accent" id="hud-rotor-speed-value">0 RPM · 1.0×</span>
+        </button>
 
         <div class="telemetry-pill" title="Resonance Lives">
           <span class="telemetry-pill__label">Lives</span>
@@ -166,6 +166,14 @@
                   <span class="setting-row__desc">Softens panel transitions and ambient wave motion</span>
                 </div>
                 <button type="button" class="toggle-btn" id="btn-setting-motion" aria-pressed="false">OFF</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">Rotor Speed</span>
+                  <span class="setting-row__desc">Adjust mechanical rotor tempo (0.75× – 1.5×)</span>
+                </div>
+                <button type="button" class="toggle-btn is-on" id="btn-setting-rotor-speed">1.0×</button>
               </div>
 
               <div class="setting-row">

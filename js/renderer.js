@@ -260,20 +260,22 @@ export class Renderer {
       ctx.save();
       ctx.lineCap = 'round';
 
-      // Solid brass or energized rail link
+      // Solid brass, rotor-gated, or energized rail link
       ctx.lineWidth = edge.isEnergized ? 5 : 3;
       ctx.strokeStyle = edge.hasFault
         ? PALETTE.railFaultCoral
-        : edge.isEnergized
-          ? PALETTE.railActiveCyan
-          : PALETTE.railBrass;
+        : edge.blockedByRotor
+          ? 'rgba(239, 100, 97, 0.72)'
+          : edge.isEnergized
+            ? PALETTE.railActiveCyan
+            : PALETTE.railBrass;
       ctx.beginPath();
       ctx.moveTo(edge.x1, edge.y1);
       ctx.lineTo(edge.x2, edge.y2);
       ctx.stroke();
 
       // Animated electrical pulses on active connections
-      if (edge.isEnergized && !edge.hasFault && !reducedMotion) {
+      if (edge.isEnergized && !edge.hasFault && !edge.blockedByRotor && !reducedMotion) {
         const dx = edge.x2 - edge.x1;
         const dy = edge.y2 - edge.y1;
         const dist = Math.hypot(dx, dy);
@@ -352,30 +354,83 @@ export class Renderer {
   }
 
   /**
-   * Draw rotating commutator obstacle hubs & spinning arms.
+   * Draw rotating commutator obstacle hubs, rail mounting struts, spinning blades,
+   * and speed/direction visual feedback.
    */
   _drawRotatingObstacles(ctx, level) {
     for (const rotor of level.rotors) {
+      const speed = rotor.currentSpinSpeed ?? rotor.spinSpeed;
+      const isClockwise = speed >= 0;
+      const absSpeed = Math.abs(speed);
+
+      // 1. Connect rotor mechanically to its bay's rail junctions
+      if (rotor.bayAnchors && rotor.bayAnchors.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(215, 164, 79, 0.22)';
+        ctx.lineWidth = 2;
+        for (const anchor of rotor.bayAnchors) {
+          ctx.beginPath();
+          ctx.moveTo(rotor.x, rotor.y);
+          ctx.lineTo(anchor.x, anchor.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(rotor.x, rotor.y);
 
-      // Swept danger ring hint
-      ctx.strokeStyle = 'rgba(234, 179, 84, 0.14)';
+      // 2. Swept perimeter ring & collision flash
+      ctx.strokeStyle =
+        rotor.collisionTimer > 0
+          ? 'rgba(239, 100, 97, 0.72)'
+          : 'rgba(234, 179, 84, 0.16)';
       ctx.setLineDash([4, 6]);
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = rotor.collisionTimer > 0 ? 2.5 : 1.2;
       ctx.beginPath();
       ctx.arc(0, 0, rotor.armLength, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Rotating insulator/mallet blades
+      // 3. Speed & direction arc indicator around hub
+      const arcRadius = rotor.radius + 11;
+      const arcSpan = Math.min(Math.PI * 0.85, 0.45 + absSpeed * 0.55);
+      const dirColor = isClockwise ? PALETTE.chargePos : PALETTE.chargeNeg;
+
+      for (const baseOffset of [0, Math.PI]) {
+        const startA = rotor.angle * 0.35 + baseOffset;
+        const endA = isClockwise ? startA + arcSpan : startA - arcSpan;
+
+        ctx.strokeStyle = dirColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcRadius, startA, endA, !isClockwise);
+        ctx.stroke();
+
+        // Direction arrowhead at tip of arc
+        const tipX = Math.cos(endA) * arcRadius;
+        const tipY = Math.sin(endA) * arcRadius;
+        const tangentAngle = endA + (isClockwise ? Math.PI * 0.5 : -Math.PI * 0.5);
+        ctx.fillStyle = dirColor;
+        ctx.beginPath();
+        ctx.moveTo(tipX + Math.cos(tangentAngle) * 5, tipY + Math.sin(tangentAngle) * 5);
+        ctx.lineTo(tipX + Math.cos(tangentAngle + 2.4) * 5, tipY + Math.sin(tangentAngle + 2.4) * 5);
+        ctx.lineTo(tipX + Math.cos(tangentAngle - 2.4) * 5, tipY + Math.sin(tangentAngle - 2.4) * 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 4. Rotating insulator/commutator arms
       const armStep = (Math.PI * 2) / rotor.armCount;
       for (let i = 0; i < rotor.armCount; i += 1) {
         const a = rotor.angle + i * armStep;
         const tx = Math.cos(a) * rotor.armLength;
         const ty = Math.sin(a) * rotor.armLength;
 
-        ctx.strokeStyle = 'rgba(239, 100, 97, 0.55)';
+        ctx.strokeStyle =
+          rotor.collisionTimer > 0
+            ? PALETTE.railFaultCoral
+            : 'rgba(239, 100, 97, 0.58)';
         ctx.lineWidth = 6;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -389,9 +444,9 @@ export class Renderer {
         ctx.fill();
       }
 
-      // Central brass hub
+      // 5. Central brass slip-ring hub & direction/speed label
       ctx.fillStyle = PALETTE.rotorBody;
-      ctx.strokeStyle = PALETTE.rotorRim;
+      ctx.strokeStyle = rotor.collisionTimer > 0 ? PALETTE.railFaultCoral : PALETTE.rotorRim;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, rotor.radius, 0, Math.PI * 2);
@@ -399,10 +454,14 @@ export class Renderer {
       ctx.stroke();
 
       ctx.fillStyle = PALETTE.textPrimary;
-      ctx.font = '700 11px "Cascadia Mono", ui-monospace, monospace';
+      ctx.font = '700 10px "Cascadia Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(rotor.label, 0, 1);
+      ctx.fillText(rotor.label, 0, -4);
+
+      ctx.fillStyle = dirColor;
+      ctx.font = '700 10px "Cascadia Mono", ui-monospace, monospace';
+      ctx.fillText(`${isClockwise ? '↻' : '↺'}${absSpeed.toFixed(1)}`, 0, 7);
 
       ctx.restore();
     }

@@ -26,6 +26,8 @@ function bootstrap() {
     onNextLevel: () => engine.nextLevel(),
     onReturnToMenu: () => engine.returnToMenu(),
     onReducedMotionChange: (enabled) => engine.setReducedMotion(enabled),
+    onCycleRotorSpeed: () => engine.cycleRotorSpeed(),
+    onResetRotorSpeed: () => engine.setRotorSpeedMultiplier(1.0),
     onSetMuted: (muted) => {
       const next = audio.setMuted(muted);
       ui.updateMuteState(next);

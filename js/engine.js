@@ -1,4 +1,4 @@
-import { GAME_STATES, SIM_CONFIG } from './config.js';
+import { GAME_STATES, ROTOR_SPEED_PRESETS, SIM_CONFIG } from './config.js';
 import {
   findJunctionAtPoint,
   findMalletBarAtPoint,
@@ -90,6 +90,22 @@ export class GameEngine {
 
   setReducedMotion(enabled) {
     this.stateManager.reducedMotion = Boolean(enabled);
+  }
+
+  setRotorSpeedMultiplier(multiplier) {
+    const clamped = Math.max(0.5, Math.min(2.0, Number(multiplier) || 1.0));
+    this.stateManager.rotorSpeedMultiplier = clamped;
+    this._emitHudUpdate();
+    return clamped;
+  }
+
+  cycleRotorSpeed() {
+    const current = this.stateManager.rotorSpeedMultiplier;
+    const idx = ROTOR_SPEED_PRESETS.findIndex((p) => Math.abs(p - current) < 0.05);
+    const next = ROTOR_SPEED_PRESETS[(idx + 1) % ROTOR_SPEED_PRESETS.length];
+    this.setRotorSpeedMultiplier(next);
+    this.onToast?.(`Rotor speed set to ${next.toFixed(2).replace(/\.00$/, '.0')}×`, false);
+    return next;
   }
 
   selectLevel(levelId) {
@@ -327,6 +343,28 @@ export class GameEngine {
 
     if (outcome.event === 'GAME_OVER') {
       this._triggerGameOver(outcome.reason);
+      return;
+    }
+
+    if (outcome.event === 'ROTOR_COLLISION') {
+      this.audio.playDampenedThud();
+      this.onToast?.(
+        `Rotor ${outcome.rotor.label} deflected switch — time moves between blades!`,
+        true
+      );
+      this._refreshIndicators();
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.event === 'ROTOR_COLLISION_LIFE_LOST') {
+      this.audio.playFaultAlert();
+      this.onToast?.(
+        `Rotor ${outcome.rotor.label} impact! Lives remaining: ${outcome.lives}`,
+        true
+      );
+      this._refreshIndicators();
+      this._emitHudUpdate();
       return;
     }
 
