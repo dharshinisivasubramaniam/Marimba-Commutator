@@ -1,265 +1,331 @@
 import { GAME_STATES, SIM_CONFIG } from './config.js';
-import {
-  evaluateDcContinuity,
-  evaluateRailAssignments,
-  findRotorAtPoint,
-  updateDampenerCollisions,
-} from './collision.js';
+import { findRotorAtPoint } from './collision.js';
 import { LEVELS, createLevelRuntime } from './levels.js';
-
-const TWO_PI = Math.PI * 2;
+import {
+  applyRotorTapPhysics,
+  stepMenuPhysics,
+  stepPlayingPhysics,
+} from './physics.js';
+import { GameStateManager } from './state.js';
 
 /**
- * UI-ready game engine managing the centralized state machine,
- * visual stage preview loop, and placeholder telemetry/actions.
+ * Core HTML5 Canvas game engine.
+ * Owns the single requestAnimationFrame loop, delta-time clamping,
+ * visibility pause protection, and coordination across state, physics,
+ * input, audio, and rendering.
  */
 export class GameEngine {
-  constructor({ renderer, audio, onStateChange, onHudUpdate, onToast }) {
+  constructor({ renderer, audio, input = null, onStateChange, onHudUpdate, onToast }) {
     this.renderer = renderer;
     this.audio = audio;
+    this.input = input;
     this.onStateChange = onStateChange;
     this.onHudUpdate = onHudUpdate;
     this.onToast = onToast;
 
-    this.state = GAME_STATES.MENU;
-    this.selectedLevelId = 1;
-    this.completedLevelIds = new Set();
+    this.stateManager = new GameStateManager();
+    this.level = createLevelRuntime(this.stateManager.selectedLevelId);
+    this.stateManager.resetToMenuPreview(this.level);
 
-    this.level = createLevelRuntime(this.selectedLevelId);
-    this.elapsedSeconds = 0;
-    this.stageTimerSeconds = 0;
-    this.score = 0;
-    this.lives = 3;
-    this.maxLives = 3;
-    this.flowPercent = 0;
-    this.rotorRpm = 0;
-    this.faultReason = '';
-    this.anyRotorDampened = false;
-    this.reducedMotion = false;
-
+    this._isRunning = false;
     this._rafId = null;
     this._lastTimestamp = 0;
-    this._lastHudEmit = 0;
+    this._lastHudEmitAt = -1;
+    this._lastFaultToastAt = -10;
+
     this._tick = this._tick.bind(this);
+    this._onVisibilityChange = this._handleVisibilityChange.bind(this);
+    this._unsubscribeState = this.stateManager.subscribe((snapshot) => {
+      this.onStateChange?.(snapshot);
+    });
   }
 
+  attachInput(input) {
+    this.input = input;
+  }
+
+  /**
+   * Start the single requestAnimationFrame loop (guarded against duplicate loops).
+   */
   start() {
-    evaluateRailAssignments(this.level);
-    this._computePreviewMetrics();
-    this._emitStateChange();
+    if (this._isRunning) return;
+    this._isRunning = true;
+
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    stepMenuPhysics(this.stateManager, this.level, 0);
+    this.stateManager.notify(this.level);
     this._emitHudUpdate();
+
     this._lastTimestamp = performance.now();
-    this._rafId = requestAnimationFrame(this._tick);
+    this._scheduleNextFrame();
   }
 
+  /**
+   * Stop the requestAnimationFrame loop cleanly.
+   */
   stop() {
+    this._isRunning = false;
     if (this._rafId !== null) {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  _scheduleNextFrame() {
+    if (!this._isRunning || this._rafId !== null) return;
+    this._rafId = requestAnimationFrame(this._tick);
+  }
+
+  _handleVisibilityChange() {
+    if (document.hidden) {
+      if (this.stateManager.state === GAME_STATES.PLAYING) {
+        this.pause();
+      }
+    } else {
+      // Prevent huge delta-time spike when tab returns to foreground
+      this._lastTimestamp = performance.now();
+    }
   }
 
   setReducedMotion(enabled) {
-    this.reducedMotion = Boolean(enabled);
+    this.stateManager.reducedMotion = Boolean(enabled);
   }
 
   selectLevel(levelId) {
-    this.selectedLevelId = Math.max(1, Math.min(LEVELS.length, levelId));
-    if (this.state === GAME_STATES.MENU) {
-      this.level = createLevelRuntime(this.selectedLevelId);
-      evaluateRailAssignments(this.level);
-      this._computePreviewMetrics();
+    this.stateManager.selectLevel(levelId);
+    if (this.stateManager.state === GAME_STATES.MENU) {
+      this.level = createLevelRuntime(this.stateManager.selectedLevelId);
+      this.stateManager.resetToMenuPreview(this.level);
+      stepMenuPhysics(this.stateManager, this.level, 0);
       this._emitHudUpdate();
     }
   }
 
-  startLevel(levelId = this.selectedLevelId) {
-    this.selectedLevelId = Math.max(1, Math.min(LEVELS.length, levelId));
-    this.level = createLevelRuntime(this.selectedLevelId);
-    this.stageTimerSeconds = 0;
-    this.score = 0;
-    this.lives = this.maxLives;
-    this.faultReason = '';
-    this.anyRotorDampened = false;
+  startLevel(levelId = this.stateManager.selectedLevelId) {
+    this.stateManager.selectLevel(levelId);
+    this.level = createLevelRuntime(this.stateManager.selectedLevelId);
+    this.stateManager.resetForLevel(this.level);
+    this.input?.clearQueue();
+    this._lastHudEmitAt = -1;
+    this._lastFaultToastAt = -10;
 
-    evaluateRailAssignments(this.level);
-    this._computePreviewMetrics();
-    this._setState(GAME_STATES.PLAYING);
+    stepPlayingPhysics(this.stateManager, this.level, 0);
+    this.stateManager.setState(GAME_STATES.PLAYING);
+    this.stateManager.notify(this.level);
     this._emitHudUpdate();
-    this.onToast?.(`Stage ${this.level.id}: ${this.level.name} (UI Preview)`, false);
+    this.onToast?.(`${this.level.amphitheater}: ${this.level.name}`, false);
   }
 
   restartLevel() {
-    if (this.state === GAME_STATES.MENU) return;
-    this.startLevel(this.selectedLevelId);
-    this.onToast?.('Stage reset (placeholder action)', false);
+    if (this.stateManager.state === GAME_STATES.MENU) return;
+    this.startLevel(this.stateManager.selectedLevelId);
   }
 
   nextLevel() {
-    const nextId = this.selectedLevelId < LEVELS.length ? this.selectedLevelId + 1 : 1;
+    const nextId =
+      this.stateManager.selectedLevelId < LEVELS.length
+        ? this.stateManager.selectedLevelId + 1
+        : 1;
     this.startLevel(nextId);
   }
 
   pause() {
-    if (this.state === GAME_STATES.PLAYING) {
-      this._setState(GAME_STATES.PAUSED);
+    if (this.stateManager.setState(GAME_STATES.PAUSED)) {
+      this.renderer.canvas.style.cursor = 'default';
+      this.stateManager.notify(this.level);
     }
   }
 
   resume() {
-    if (this.state === GAME_STATES.PAUSED) {
+    if (this.stateManager.setState(GAME_STATES.PLAYING)) {
       this._lastTimestamp = performance.now();
-      this._setState(GAME_STATES.PLAYING);
+      this.input?.clearQueue();
+      this.stateManager.notify(this.level);
     }
   }
 
   togglePause() {
-    if (this.state === GAME_STATES.PLAYING) {
+    if (this.stateManager.state === GAME_STATES.PLAYING) {
       this.pause();
-    } else if (this.state === GAME_STATES.PAUSED) {
+    } else if (this.stateManager.state === GAME_STATES.PAUSED) {
       this.resume();
     }
   }
 
   returnToMenu() {
-    this.level = createLevelRuntime(this.selectedLevelId);
-    evaluateRailAssignments(this.level);
-    this.stageTimerSeconds = 0;
-    this._computePreviewMetrics();
-    this._setState(GAME_STATES.MENU);
-    this._emitHudUpdate();
-  }
-
-  handleStageHover(point) {
-    if (this.state !== GAME_STATES.PLAYING || !this.level) return;
-    const hovered = findRotorAtPoint(this.level.rotors, point);
-    for (const rotor of this.level.rotors) {
-      rotor.isHovered = hovered ? rotor.id === hovered.id : false;
-    }
-    this.renderer.canvas.style.cursor = hovered ? 'pointer' : 'default';
-  }
-
-  /**
-   * Placeholder canvas interaction: smoothly indexes the tapped rotor and
-   * plays an acoustic marimba preview chime without running core fail states.
-   */
-  handleStageTap(point) {
-    if (this.state !== GAME_STATES.PLAYING || !this.level) return;
-    const rotor = findRotorAtPoint(this.level.rotors, point);
-    if (!rotor) return;
-
-    this.audio.unlock();
-
-    const stepAngle = TWO_PI / rotor.steps;
-    rotor.stepIndex = (rotor.stepIndex + 1) % rotor.steps;
-    rotor.targetAngle += stepAngle;
-    this.score += 25;
-
-    if (rotor.isDampened) {
-      this.audio.playDampenedThud();
-      this.onToast?.(`Rotor ${rotor.label} damped (placeholder interaction)`, true);
-    } else {
-      this.audio.playMalletHit(rotor.noteHz);
-      this.onToast?.(`Rotor ${rotor.label} indexed (placeholder interaction)`, false);
-    }
-
+    this.level = createLevelRuntime(this.stateManager.selectedLevelId);
+    this.stateManager.resetToMenuPreview(this.level);
+    this.input?.clearQueue();
+    this.renderer.canvas.style.cursor = 'default';
+    this.stateManager.setState(GAME_STATES.MENU);
+    stepMenuPhysics(this.stateManager, this.level, 0);
+    this.stateManager.notify(this.level);
     this._emitHudUpdate();
   }
 
   _tick(timestamp) {
+    this._rafId = null;
+    if (!this._isRunning) return;
+
     const rawDt = (timestamp - this._lastTimestamp) / 1000;
     this._lastTimestamp = timestamp;
     const dt = Math.min(Math.max(rawDt, 0), SIM_CONFIG.MAX_DT);
 
-    this._update(dt);
-    this.renderer.render({
-      state: this.state,
-      level: this.level,
-      elapsedSeconds: this.elapsedSeconds,
-      reducedMotion: this.reducedMotion,
-    });
+    this.processInput();
+    this.update(dt);
+    this.render();
 
-    this._rafId = requestAnimationFrame(this._tick);
+    this._scheduleNextFrame();
   }
 
-  _update(dt) {
-    if (this.state === GAME_STATES.MENU) {
-      this.elapsedSeconds += dt * (this.reducedMotion ? 0.25 : 0.65);
-      updateDampenerCollisions(this.level, this.elapsedSeconds);
-      evaluateRailAssignments(this.level);
+  /**
+   * Consume buffered pointer hover and tap actions before physics update.
+   */
+  processInput() {
+    if (!this.input) return;
+
+    if (this.stateManager.state !== GAME_STATES.PLAYING) {
+      this.input.drainActions();
       return;
     }
 
-    if (this.state !== GAME_STATES.PLAYING) {
-      return;
-    }
-
-    this.elapsedSeconds += dt;
-    this.stageTimerSeconds += dt;
-
+    const hoverPt = this.input.getHoverPoint();
+    const hoveredRotor = findRotorAtPoint(this.level.rotors, hoverPt);
     for (const rotor of this.level.rotors) {
-      if (rotor.autoSpinSpeed !== 0) {
-        const drift = rotor.autoSpinSpeed * dt;
-        rotor.targetAngle += drift;
-        rotor.angle += drift;
+      rotor.isHovered = hoveredRotor ? rotor.id === hoveredRotor.id : false;
+    }
+    this.renderer.canvas.style.cursor = hoveredRotor ? 'pointer' : 'default';
+
+    const actions = this.input.drainActions();
+    for (const action of actions) {
+      if (action.type === 'TAP') {
+        this._handleTapAction(action.point);
       }
-      const diff = rotor.targetAngle - rotor.angle;
-      rotor.angle += diff * Math.min(1, dt * SIM_CONFIG.ROTOR_LERP_RATE);
+    }
+  }
+
+  _handleTapAction(point) {
+    if (this.stateManager.state !== GAME_STATES.PLAYING) return;
+    const rotor = findRotorAtPoint(this.level.rotors, point);
+    if (!rotor) return;
+
+    this.audio.unlock();
+    const outcome = applyRotorTapPhysics(this.stateManager, rotor);
+
+    if (outcome.event === 'ROTOR_INDEXED') {
+      this.audio.playMalletHit(rotor.noteHz);
+    } else if (outcome.event === 'DAMPENER_BLOCKED') {
+      this.audio.playDampenedThud();
+      this.onToast?.('Dampener active — time rotor adjustments between sweeps!', true);
+    } else if (outcome.event === 'DAMPENER_LIFE_LOST') {
+      this.audio.playFaultAlert();
+      this.onToast?.(`Dampener lockout! Lives remaining: ${outcome.lives}`, true);
+    } else if (outcome.event === 'GAME_OVER') {
+      this._triggerGameOver(outcome.reason);
+      return;
     }
 
-    this.anyRotorDampened = updateDampenerCollisions(this.level, this.elapsedSeconds);
-    const fault = evaluateRailAssignments(this.level);
-    this._computePreviewMetrics(fault);
+    this._emitHudUpdate();
+  }
 
-    if (this.elapsedSeconds - this._lastHudEmit >= 0.15) {
-      this._lastHudEmit = this.elapsedSeconds;
+  /**
+   * Advance simulation state by clamped delta time dt (seconds).
+   */
+  update(dt) {
+    const state = this.stateManager.state;
+
+    if (state === GAME_STATES.MENU) {
+      stepMenuPhysics(this.stateManager, this.level, dt);
+      return;
+    }
+
+    if (state !== GAME_STATES.PLAYING) {
+      return;
+    }
+
+    const outcome = stepPlayingPhysics(this.stateManager, this.level, dt);
+
+    if (outcome.event === 'LEVEL_COMPLETE') {
+      this._completeLevel();
+      return;
+    }
+
+    if (outcome.event === 'GAME_OVER') {
+      this._triggerGameOver(outcome.reason);
+      return;
+    }
+
+    if (outcome.event === 'LIFE_LOST') {
+      this.audio.playFaultAlert();
+      this.onToast?.(
+        `Rail short on ${outcome.fault.railLabel}! Lives remaining: ${outcome.lives}`,
+        true
+      );
+      this._emitHudUpdate();
+      return;
+    }
+
+    if (outcome.event === 'FAULT_ACTIVE') {
+      if (this.stateManager.ambientSeconds - this._lastFaultToastAt > 1.8) {
+        this._lastFaultToastAt = this.stateManager.ambientSeconds;
+        this.onToast?.(
+          `Same-charge (${outcome.fault.charge}) collision on ${outcome.fault.railLabel}!`,
+          true
+        );
+      }
+    }
+
+    if (this.stateManager.stageTimerSeconds - this._lastHudEmitAt >= 0.1) {
+      this._lastHudEmitAt = this.stateManager.stageTimerSeconds;
       this._emitHudUpdate();
     }
   }
 
-  _computePreviewMetrics(fault = null) {
-    const activeFault = fault || evaluateRailAssignments(this.level);
-    const continuity = evaluateDcContinuity(this.level, activeFault);
-    this.flowPercent = Math.round(continuity.ratio * 100);
-
-    const speeds = this.level.rotors.map((r) => Math.abs(r.autoSpinSpeed));
-    const avgRadPerSec = speeds.length > 0 ? speeds.reduce((a, b) => a + b, 0) / speeds.length : 0;
-    // Convert rad/s to an intuitive display RPM (minimum 6 RPM visual baseline when spinning or 0 if static)
-    this.rotorRpm = avgRadPerSec > 0 ? Math.max(6, Math.round((avgRadPerSec * 60) / TWO_PI * 10)) : 0;
-  }
-
-  _setState(nextState) {
-    this.state = nextState;
-    if (nextState !== GAME_STATES.PLAYING) {
-      this.renderer.canvas.style.cursor = 'default';
-    }
-    this._emitStateChange();
-  }
-
-  _emitStateChange() {
-    this.onStateChange?.({
-      state: this.state,
-      selectedLevelId: this.selectedLevelId,
-      completedLevelIds: this.completedLevelIds,
+  /**
+   * Render the current amphitheater frame.
+   */
+  render() {
+    this.renderer.render({
+      state: this.stateManager.state,
       level: this.level,
-      flowPercent: this.flowPercent,
-      score: this.score,
-      faultReason: this.faultReason,
+      elapsedSeconds: this.stateManager.ambientSeconds,
+      reducedMotion: this.stateManager.reducedMotion,
     });
+  }
+
+  _completeLevel() {
+    this.stateManager.markLevelCompleted(this.level.id);
+    this.audio.playStageComplete();
+    this.renderer.canvas.style.cursor = 'default';
+    this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
+    this.stateManager.notify(this.level);
+    this._emitHudUpdate();
+  }
+
+  _triggerGameOver(reason) {
+    this.stateManager.faultReason = reason;
+    this.audio.playFaultAlert();
+    this.renderer.canvas.style.cursor = 'default';
+    this.stateManager.setState(GAME_STATES.GAME_OVER);
+    this.stateManager.notify(this.level);
+    this._emitHudUpdate();
   }
 
   _emitHudUpdate() {
-    this.onHudUpdate?.({
-      state: this.state,
-      level: this.level,
-      score: this.score,
-      flowPercent: this.flowPercent,
-      rotorRpm: this.rotorRpm,
-      lives: this.lives,
-      maxLives: this.maxLives,
-      timerSeconds: this.stageTimerSeconds,
-      anyRotorDampened: this.anyRotorDampened,
-      totalLevels: LEVELS.length,
-    });
+    this.onHudUpdate?.(this.stateManager.getSnapshot(this.level));
+  }
+
+  /**
+   * Release animation frames, listeners, and child references to prevent leaks.
+   */
+  destroy() {
+    this.stop();
+    this._unsubscribeState?.();
+    this._unsubscribeState = null;
+    this.input?.destroy();
+    this.renderer?.destroy();
+    this.audio?.destroy();
+    this.stateManager?.destroy();
   }
 }

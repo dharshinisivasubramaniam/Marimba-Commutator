@@ -27,6 +27,7 @@ export class UIController {
   constructor(actions) {
     this.actions = actions;
     this._toastTimer = null;
+    this._abortController = new AbortController();
     this.menuView = MENU_VIEWS.HOME;
     this.preferences = {
       reducedMotion: false,
@@ -117,29 +118,31 @@ export class UIController {
   }
 
   _bindEvents() {
+    const opts = { signal: this._abortController.signal };
+
     // Main Menu navigation
-    this.els.btnMenuPlay.addEventListener('click', () => this.actions.onStartGame());
-    this.els.btnMenuLevels.addEventListener('click', () => this.setMenuView(MENU_VIEWS.LEVELS));
-    this.els.btnMenuSettings.addEventListener('click', () => this.setMenuView(MENU_VIEWS.SETTINGS));
-    this.els.btnMenuHowto.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOWTO));
+    this.els.btnMenuPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
+    this.els.btnMenuLevels.addEventListener('click', () => this.setMenuView(MENU_VIEWS.LEVELS), opts);
+    this.els.btnMenuSettings.addEventListener('click', () => this.setMenuView(MENU_VIEWS.SETTINGS), opts);
+    this.els.btnMenuHowto.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOWTO), opts);
 
     // Level Select
-    this.els.btnLevelsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
-    this.els.btnLevelsLaunch.addEventListener('click', () => this.actions.onStartGame());
+    this.els.btnLevelsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
+    this.els.btnLevelsLaunch.addEventListener('click', () => this.actions.onStartGame(), opts);
 
-    // Settings (placeholder toggles)
-    this.els.btnSettingsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
-    this.els.btnSettingsDone.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
-    this.els.btnSettingSound.addEventListener('click', () => this.actions.onToggleMute());
+    // Settings
+    this.els.btnSettingsBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
+    this.els.btnSettingsDone.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
+    this.els.btnSettingSound.addEventListener('click', () => this.actions.onToggleMute(), opts);
     this.els.btnSettingMotion.addEventListener('click', () => {
       this.preferences.reducedMotion = !this.preferences.reducedMotion;
       this.els.app.classList.toggle('is-reduced-motion', this.preferences.reducedMotion);
       this._syncToggleButton(this.els.btnSettingMotion, this.preferences.reducedMotion);
       this.actions.onReducedMotionChange?.(this.preferences.reducedMotion);
       this.showToast(
-        this.preferences.reducedMotion ? 'Reduced motion enabled (placeholder)' : 'Standard motion enabled (placeholder)'
+        this.preferences.reducedMotion ? 'Reduced motion enabled' : 'Standard motion enabled'
       );
-    });
+    }, opts);
     this.els.btnSettingHints.addEventListener('click', () => {
       this.preferences.showHints = !this.preferences.showHints;
       this.els.controlBar.classList.toggle('is-hidden-hints', !this.preferences.showHints);
@@ -147,7 +150,7 @@ export class UIController {
       this.showToast(
         this.preferences.showHints ? 'Control hints visible' : 'Control hints dimmed'
       );
-    });
+    }, opts);
     this.els.btnSettingsReset.addEventListener('click', () => {
       this.preferences.reducedMotion = false;
       this.preferences.showHints = true;
@@ -158,37 +161,37 @@ export class UIController {
       this.actions.onReducedMotionChange?.(false);
       this.actions.onSetMuted?.(false);
       this.showToast('Preferences reset to defaults');
-    });
+    }, opts);
 
     // How to Play
-    this.els.btnHowtoBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME));
-    this.els.btnHowtoPlay.addEventListener('click', () => this.actions.onStartGame());
+    this.els.btnHowtoBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
+    this.els.btnHowtoPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
 
     // HUD Controls
-    this.els.btnMute.addEventListener('click', () => this.actions.onToggleMute());
-    this.els.btnRestartHud.addEventListener('click', () => this.actions.onRestart());
-    this.els.btnPause.addEventListener('click', () => this.actions.onPauseToggle());
+    this.els.btnMute.addEventListener('click', () => this.actions.onToggleMute(), opts);
+    this.els.btnRestartHud.addEventListener('click', () => this.actions.onRestart(), opts);
+    this.els.btnPause.addEventListener('click', () => this.actions.onPauseToggle(), opts);
 
     // Pause / Complete / Game Over Overlays
-    this.els.btnResume.addEventListener('click', () => this.actions.onResume());
-    this.els.btnPausedRestart.addEventListener('click', () => this.actions.onRestart());
+    this.els.btnResume.addEventListener('click', () => this.actions.onResume(), opts);
+    this.els.btnPausedRestart.addEventListener('click', () => this.actions.onRestart(), opts);
     this.els.btnPausedMenu.addEventListener('click', () => {
       this.setMenuView(MENU_VIEWS.HOME);
       this.actions.onReturnToMenu();
-    });
+    }, opts);
 
-    this.els.btnNextLevel.addEventListener('click', () => this.actions.onNextLevel());
-    this.els.btnCompleteReplay.addEventListener('click', () => this.actions.onRestart());
+    this.els.btnNextLevel.addEventListener('click', () => this.actions.onNextLevel(), opts);
+    this.els.btnCompleteReplay.addEventListener('click', () => this.actions.onRestart(), opts);
     this.els.btnCompleteMenu.addEventListener('click', () => {
       this.setMenuView(MENU_VIEWS.HOME);
       this.actions.onReturnToMenu();
-    });
+    }, opts);
 
-    this.els.btnRetryLevel.addEventListener('click', () => this.actions.onRestart());
+    this.els.btnRetryLevel.addEventListener('click', () => this.actions.onRestart(), opts);
     this.els.btnGameoverMenu.addEventListener('click', () => {
       this.setMenuView(MENU_VIEWS.HOME);
       this.actions.onReturnToMenu();
-    });
+    }, opts);
   }
 
   setMenuView(view) {
@@ -277,7 +280,7 @@ export class UIController {
     } else if (state === GAME_STATES.LEVEL_COMPLETE && level) {
       const isFinal = level.id >= LEVELS.length;
       this.els.completeSummary.textContent = isFinal
-        ? 'All 8 amphitheater commutator networks previewed!'
+        ? 'All 8 amphitheater commutator networks stabilized!'
         : `${level.name} DC flow stabilized across all commutator rails.`;
       this.els.completeFlowStat.textContent = `${flowPercent}%`;
       this.els.completeScoreStat.textContent = String(score).padStart(4, '0');
@@ -345,5 +348,11 @@ export class UIController {
     this._toastTimer = setTimeout(() => {
       this.els.stageToast.classList.remove('is-visible');
     }, 2200);
+  }
+
+  destroy() {
+    clearTimeout(this._toastTimer);
+    this._toastTimer = null;
+    this._abortController.abort();
   }
 }

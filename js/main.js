@@ -5,7 +5,7 @@ import { Renderer } from './renderer.js';
 import { UIController } from './ui.js';
 
 /**
- * Application entry point wiring all game modules together.
+ * Application entry point wiring state, physics, rendering, input, audio, and UI.
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -44,11 +44,9 @@ function bootstrap() {
     onToast: (message, isAlert) => ui.showToast(message, isAlert),
   });
 
-  new InputHandler({
+  const input = new InputHandler({
     canvas,
     toStageCoords: (x, y) => renderer.toStageCoords(x, y),
-    onStageTap: (pt) => engine.handleStageTap(pt),
-    onStageHover: (pt) => engine.handleStageHover(pt),
     onPauseToggle: () => engine.togglePause(),
     onRestart: () => engine.restartLevel(),
     onMuteToggle: () => {
@@ -57,8 +55,18 @@ function bootstrap() {
     },
   });
 
+  engine.attachInput(input);
   ui.updateMuteState(audio.isMuted());
   engine.start();
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      engine.destroy();
+      ui.destroy();
+    },
+    { once: true }
+  );
 }
 
 if (document.readyState === 'loading') {

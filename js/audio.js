@@ -8,6 +8,7 @@ export class AudioManager {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this._pendingTimers = new Set();
   }
 
   /**
@@ -143,11 +144,24 @@ export class AudioManager {
     const notes = [261.63, 329.63, 392.0, 523.25];
     notes.forEach((hz, idx) => {
       const delayMs = idx * 85;
-      setTimeout(() => {
+      const timerId = setTimeout(() => {
+        this._pendingTimers.delete(timerId);
         if (!this.muted) {
           this.playMalletHit(hz);
         }
       }, delayMs);
+      this._pendingTimers.add(timerId);
     });
+  }
+
+  destroy() {
+    for (const timerId of this._pendingTimers) {
+      clearTimeout(timerId);
+    }
+    this._pendingTimers.clear();
+    if (this.ctx && typeof this.ctx.close === 'function') {
+      this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
   }
 }

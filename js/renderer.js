@@ -29,6 +29,9 @@ export class Renderer {
       this._resizeObserver.observe(this.container);
     }
     window.addEventListener('resize', this._onResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this._onResize);
+    }
   }
 
   /**
@@ -448,7 +451,12 @@ export class Renderer {
   destroy() {
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
+      this._resizeObserver = null;
     }
     window.removeEventListener('resize', this._onResize);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', this._onResize);
+    }
+    this.ctx = null;
   }
 }

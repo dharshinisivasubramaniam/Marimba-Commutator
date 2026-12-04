@@ -1,31 +1,33 @@
 /**
  * Unified input handler for mouse, touch, and keyboard controls.
- * Translates DOM pointer events into logical 1200x720 stage coordinates.
+ * Buffers discrete stage/command actions for deterministic consumption
+ * during the engine update() step, and guarantees clean listener teardown.
  */
 
 export class InputHandler {
-  constructor({ canvas, toStageCoords, onStageTap, onStageHover, onPauseToggle, onRestart, onMuteToggle }) {
+  constructor({ canvas, toStageCoords, onPauseToggle, onRestart, onMuteToggle }) {
     this.canvas = canvas;
     this.toStageCoords = toStageCoords;
-    this.onStageTap = onStageTap;
-    this.onStageHover = onStageHover;
     this.onPauseToggle = onPauseToggle;
     this.onRestart = onRestart;
     this.onMuteToggle = onMuteToggle;
 
-    this._onPointerDown = this._handlePointerDown.bind(this);
-    this._onPointerMove = this._handlePointerMove.bind(this);
-    this._onPointerLeave = this._handlePointerLeave.bind(this);
-    this._onKeyDown = this._handleKeyDown.bind(this);
+    this._actionQueue = [];
+    this._hoverPoint = null;
+    this._abortController = new AbortController();
 
     this._bind();
   }
 
   _bind() {
-    this.canvas.addEventListener('pointerdown', this._onPointerDown);
-    this.canvas.addEventListener('pointermove', this._onPointerMove);
-    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
-    window.addEventListener('keydown', this._onKeyDown);
+    const signal = this._abortController.signal;
+
+    this.canvas.addEventListener('pointerdown', (e) => this._handlePointerDown(e), { signal });
+    this.canvas.addEventListener('pointermove', (e) => this._handlePointerMove(e), { signal });
+    this.canvas.addEventListener('pointerleave', () => {
+      this._hoverPoint = null;
+    }, { signal });
+    window.addEventListener('keydown', (e) => this._handleKeyDown(e), { signal });
   }
 
   _extractStagePoint(event) {
@@ -39,17 +41,12 @@ export class InputHandler {
     if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') {
       return;
     }
-    const pt = this._extractStagePoint(event);
-    this.onStageTap?.(pt, event);
+    const point = this._extractStagePoint(event);
+    this._actionQueue.push({ type: 'TAP', point });
   }
 
   _handlePointerMove(event) {
-    const pt = this._extractStagePoint(event);
-    this.onStageHover?.(pt);
-  }
-
-  _handlePointerLeave() {
-    this.onStageHover?.(null);
+    this._hoverPoint = this._extractStagePoint(event);
   }
 
   _handleKeyDown(event) {
@@ -58,7 +55,6 @@ export class InputHandler {
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
 
     if (event.code === 'Space' || event.code === 'Escape') {
-      // Allow buttons to handle Space naturally if focused, unless Escape
       if (event.code === 'Space' && targetTag === 'BUTTON') return;
       event.preventDefault();
       this.onPauseToggle?.();
@@ -69,10 +65,27 @@ export class InputHandler {
     }
   }
 
+  /**
+   * Drain queued stage actions for processing inside engine.update(dt).
+   */
+  drainActions() {
+    if (this._actionQueue.length === 0) return [];
+    const actions = this._actionQueue.slice();
+    this._actionQueue.length = 0;
+    return actions;
+  }
+
+  getHoverPoint() {
+    return this._hoverPoint;
+  }
+
+  clearQueue() {
+    this._actionQueue.length = 0;
+  }
+
   destroy() {
-    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
-    this.canvas.removeEventListener('pointermove', this._onPointerMove);
-    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
-    window.removeEventListener('keydown', this._onKeyDown);
+    this.clearQueue();
+    this._hoverPoint = null;
+    this._abortController.abort();
   }
 }
