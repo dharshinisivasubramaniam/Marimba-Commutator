@@ -1,4 +1,4 @@
-import { GAME_STATES } from './config.js';
+import { GAME_STATES, GRAPHICS_QUALITIES } from './config.js';
 import { LEVELS } from './levels.js';
 import { HowToPlayShowcase } from './tutorial.js';
 
@@ -35,10 +35,13 @@ export class UIController {
     this._targetScore = 0;
     this._lastCombo = 0;
     this._abortController = new AbortController();
+    this._pendingConfirm = null;
+    this._hasRunProgress = false;
     this.menuView = MENU_VIEWS.HOME;
     this.preferences = {
       reducedMotion: false,
       showHints: true,
+      graphicsQuality: 'high',
     };
 
     this.els = {
@@ -63,6 +66,9 @@ export class UIController {
       btnMute: document.getElementById('btn-mute'),
       btnMuteIcon: document.getElementById('btn-mute-icon'),
       btnMuteLabel: document.getElementById('btn-mute-label'),
+      btnFullscreen: document.getElementById('btn-fullscreen'),
+      btnFullscreenIcon: document.getElementById('btn-fullscreen-icon'),
+      btnFullscreenLabel: document.getElementById('btn-fullscreen-label'),
       btnRestartHud: document.getElementById('btn-restart-hud'),
       btnPause: document.getElementById('btn-pause'),
       stageToast: document.getElementById('stage-toast'),
@@ -101,6 +107,8 @@ export class UIController {
       valMusicVolume: document.getElementById('val-music-volume'),
       inputSfxVolume: document.getElementById('input-sfx-volume'),
       valSfxVolume: document.getElementById('val-sfx-volume'),
+      btnSettingQuality: document.getElementById('btn-setting-quality'),
+      btnSettingFullscreen: document.getElementById('btn-setting-fullscreen'),
       btnSettingMotion: document.getElementById('btn-setting-motion'),
       btnSettingRotorSpeed: document.getElementById('btn-setting-rotor-speed'),
       btnSettingHints: document.getElementById('btn-setting-hints'),
@@ -150,6 +158,13 @@ export class UIController {
       btnRetryLevel: document.getElementById('btn-retry-level'),
       btnGameoverMenu: document.getElementById('btn-gameover-menu'),
 
+      overlayConfirm: document.getElementById('overlay-confirm'),
+      confirmBadge: document.getElementById('confirm-badge'),
+      confirmTitle: document.getElementById('confirm-title'),
+      confirmMessage: document.getElementById('confirm-message'),
+      btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
+      btnConfirmAccept: document.getElementById('btn-confirm-accept'),
+
       controlBar: document.getElementById('control-bar'),
       statusDampenerDot: document.getElementById('status-dampener-dot'),
       statusDampenerText: document.getElementById('status-dampener-text'),
@@ -197,6 +212,15 @@ export class UIController {
       this.els.valSfxVolume.textContent = `${pct}%`;
       this.actions.onSfxVolumeChange?.(pct / 100);
     }, opts);
+    this.els.btnSettingQuality?.addEventListener('click', () => {
+      const idx = GRAPHICS_QUALITIES.indexOf(this.preferences.graphicsQuality);
+      const next = GRAPHICS_QUALITIES[(idx + 1) % GRAPHICS_QUALITIES.length];
+      this.preferences.graphicsQuality = next;
+      this._syncQualityButton(next);
+      this.actions.onGraphicsQualityChange?.(next);
+      this.showToast(`Graphics quality: ${next.toUpperCase()}`);
+    }, opts);
+    this.els.btnSettingFullscreen?.addEventListener('click', () => this.toggleFullscreen(), opts);
     this.els.btnSettingMotion.addEventListener('click', () => {
       this.preferences.reducedMotion = !this.preferences.reducedMotion;
       this.els.app.classList.toggle('is-reduced-motion', this.preferences.reducedMotion);
@@ -216,28 +240,45 @@ export class UIController {
       this.preferences.showHints = !this.preferences.showHints;
       this.els.controlBar.classList.toggle('is-hidden-hints', !this.preferences.showHints);
       this._syncToggleButton(this.els.btnSettingHints, this.preferences.showHints);
+      this.actions.onShowHintsChange?.(this.preferences.showHints);
       this.showToast(
         this.preferences.showHints ? 'Control hints visible' : 'Control hints dimmed'
       );
     }, opts);
     this.els.btnSettingsReset.addEventListener('click', () => {
-      this.preferences.reducedMotion = false;
-      this.preferences.showHints = true;
-      this.els.app.classList.remove('is-reduced-motion');
-      this.els.controlBar.classList.remove('is-hidden-hints');
-      this._syncToggleButton(this.els.btnSettingMotion, false);
-      this._syncToggleButton(this.els.btnSettingHints, true);
-      this.actions.onReducedMotionChange?.(false);
-      this.actions.onResetRotorSpeed?.();
-      this.els.btnSettingRotorSpeed.textContent = '1.0×';
-      this.actions.onMusicVolumeChange?.(0.65);
-      this.actions.onSfxVolumeChange?.(0.85);
-      this.syncAudioPrefs({ muted: false, musicVolume: 0.65, sfxVolume: 0.85 });
-      this.actions.onSetMuted?.(false);
-      this.showToast('Preferences reset to defaults');
+      this.openConfirm({
+        badge: 'Reset Preferences',
+        title: 'Restore Default Settings?',
+        message:
+          'Reset ambience & SFX volumes, graphics quality, rotor speed, reduced motion, and control hints to defaults?',
+        confirmLabel: 'Restore Defaults',
+        onConfirm: () => {
+          const resetPrefs = this.actions.onResetPreferences?.() || {
+            reducedMotion: false,
+            showHints: true,
+            rotorSpeedMultiplier: 1.0,
+            graphicsQuality: 'high',
+          };
+          this.syncUserPrefs(resetPrefs);
+          this.actions.onMusicVolumeChange?.(0.65);
+          this.actions.onSfxVolumeChange?.(0.85);
+          this.syncAudioPrefs({ muted: false, musicVolume: 0.65, sfxVolume: 0.85 });
+          this.actions.onSetMuted?.(false);
+          this.showToast('Preferences reset to defaults');
+        },
+      });
     }, opts);
     this.els.btnSettingsResetProgress.addEventListener('click', () => {
-      this.actions.onResetProgress?.();
+      this.openConfirm({
+        badge: 'Permanent Reset',
+        title: 'Reset All Progress?',
+        message:
+          'Erase all unlocked stages, best scores, best completion times, and tutorial status from browser storage?',
+        confirmLabel: 'Reset Progress',
+        onConfirm: () => {
+          this.actions.onResetProgress?.();
+        },
+      });
     }, opts);
 
     // How to Play & Tutorial
@@ -278,6 +319,10 @@ export class UIController {
       if (e.detail > 0) e.currentTarget.blur();
       this.actions.onToggleMute();
     }, opts);
+    this.els.btnFullscreen?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.toggleFullscreen();
+    }, opts);
     this.els.btnRestartHud.addEventListener('click', (e) => {
       if (e.detail > 0) e.currentTarget.blur();
       this.actions.onRestart();
@@ -287,12 +332,54 @@ export class UIController {
       this.actions.onPauseToggle();
     }, opts);
 
-    // Pause / Complete / Game Over Overlays
+    document.addEventListener(
+      'fullscreenchange',
+      () => {
+        this._syncFullscreenState(Boolean(document.fullscreenElement));
+        this.actions.onViewportResize?.();
+      },
+      opts
+    );
+
+    // Pause / Complete / Game Over / Confirm Overlays
     this.els.btnResume.addEventListener('click', () => this.actions.onResume(), opts);
-    this.els.btnPausedRestart.addEventListener('click', () => this.actions.onRestart(), opts);
+    this.els.btnPausedRestart.addEventListener('click', () => {
+      if (!this._hasRunProgress) {
+        this.actions.onRestart();
+        return;
+      }
+      this.openConfirm({
+        badge: 'Restart Stage',
+        title: 'Restart Current Stage?',
+        message: 'Restarting clears your current score, combo streak, and DC flow progress for this run.',
+        confirmLabel: 'Restart',
+        onConfirm: () => this.actions.onRestart(),
+      });
+    }, opts);
     this.els.btnPausedMenu.addEventListener('click', () => {
-      this.setMenuView(MENU_VIEWS.HOME);
-      this.actions.onReturnToMenu();
+      if (!this._hasRunProgress) {
+        this.setMenuView(MENU_VIEWS.HOME);
+        this.actions.onReturnToMenu();
+        return;
+      }
+      this.openConfirm({
+        badge: 'Leave Stage',
+        title: 'Quit to Main Menu?',
+        message: 'Current stage progress and unsaved run score will be discarded.',
+        confirmLabel: 'Quit to Menu',
+        onConfirm: () => {
+          this.setMenuView(MENU_VIEWS.HOME);
+          this.actions.onReturnToMenu();
+        },
+      });
+    }, opts);
+
+    this.els.btnConfirmCancel?.addEventListener('click', () => this.closeConfirm(), opts);
+    this.els.btnConfirmAccept?.addEventListener('click', () => this.acceptConfirm(), opts);
+    this.els.overlayConfirm?.addEventListener('click', (e) => {
+      if (e.target === this.els.overlayConfirm) {
+        this.closeConfirm();
+      }
     }, opts);
 
     this.els.btnNextLevel.addEventListener('click', () => this.actions.onNextLevel(), opts);
@@ -417,10 +504,21 @@ export class UIController {
     } = snapshot;
 
     this.els.app.dataset.gameState = state;
+    this._hasRunProgress = timerSeconds >= 2 || score > 0;
+    this.syncUserPrefs({
+      reducedMotion: snapshot.reducedMotion,
+      showHints: snapshot.showHints,
+      rotorSpeedMultiplier: snapshot.rotorSpeedMultiplier,
+      graphicsQuality: snapshot.graphicsQuality,
+    });
 
     for (const [overlayState, el] of Object.entries(this.els.overlays)) {
       if (!el) continue;
       el.hidden = overlayState !== state;
+    }
+
+    if (state === GAME_STATES.PLAYING) {
+      this.closeConfirm();
     }
 
     if (state === GAME_STATES.MENU) {
@@ -652,6 +750,100 @@ export class UIController {
       }
     }
     this._lastCombo = comboStreak;
+  }
+
+  syncUserPrefs({ reducedMotion, showHints, rotorSpeedMultiplier, graphicsQuality } = {}) {
+    if (typeof reducedMotion === 'boolean') {
+      this.preferences.reducedMotion = reducedMotion;
+      this.els.app.classList.toggle('is-reduced-motion', reducedMotion);
+      this._syncToggleButton(this.els.btnSettingMotion, reducedMotion);
+    }
+    if (typeof showHints === 'boolean') {
+      this.preferences.showHints = showHints;
+      this.els.controlBar.classList.toggle('is-hidden-hints', !showHints);
+      this._syncToggleButton(this.els.btnSettingHints, showHints);
+    }
+    if (typeof rotorSpeedMultiplier === 'number') {
+      const label = `${rotorSpeedMultiplier.toFixed(2).replace(/\.00$/, '.0')}×`;
+      this.els.btnSettingRotorSpeed.textContent = label;
+    }
+    if (graphicsQuality) {
+      this.preferences.graphicsQuality = graphicsQuality;
+      this._syncQualityButton(graphicsQuality);
+    }
+  }
+
+  _syncQualityButton(quality) {
+    if (!this.els.btnSettingQuality) return;
+    this.els.btnSettingQuality.textContent = String(quality || 'high').toUpperCase();
+    this.els.btnSettingQuality.classList.toggle('is-on', quality !== 'low');
+  }
+
+  _syncFullscreenState(isFullscreen) {
+    if (this.els.btnFullscreen) {
+      this.els.btnFullscreen.classList.toggle('is-active', isFullscreen);
+      this.els.btnFullscreen.setAttribute('aria-pressed', String(isFullscreen));
+    }
+    if (this.els.btnFullscreenIcon) {
+      this.els.btnFullscreenIcon.textContent = isFullscreen ? '✕' : '⛶';
+    }
+    if (this.els.btnFullscreenLabel) {
+      this.els.btnFullscreenLabel.textContent = isFullscreen ? 'Exit' : 'Full';
+    }
+    if (this.els.btnSettingFullscreen) {
+      this._syncToggleButton(this.els.btnSettingFullscreen, isFullscreen);
+    }
+  }
+
+  async toggleFullscreen() {
+    if (typeof document === 'undefined' || !document.documentElement?.requestFullscreen) {
+      this.showToast('Fullscreen mode is unavailable in this browser.', true);
+      return false;
+    }
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        this.showToast('Exited fullscreen mode');
+      } else {
+        await document.documentElement.requestFullscreen();
+        this.showToast('Fullscreen mode enabled');
+      }
+      return true;
+    } catch {
+      this.showToast('Fullscreen request blocked by browser.', true);
+      return false;
+    }
+  }
+
+  isConfirmOpen() {
+    return Boolean(this._pendingConfirm);
+  }
+
+  openConfirm({ badge = 'Confirm Action', title, message, confirmLabel = 'Confirm', onConfirm }) {
+    if (!this.els.overlayConfirm) {
+      onConfirm?.();
+      return;
+    }
+    this._pendingConfirm = onConfirm || null;
+    this.els.confirmBadge.textContent = badge;
+    this.els.confirmTitle.textContent = title || 'Are you sure?';
+    this.els.confirmMessage.textContent = message || '';
+    this.els.btnConfirmAccept.textContent = confirmLabel;
+    this.els.overlayConfirm.hidden = false;
+    this.els.btnConfirmCancel?.focus();
+  }
+
+  closeConfirm() {
+    this._pendingConfirm = null;
+    if (this.els.overlayConfirm) {
+      this.els.overlayConfirm.hidden = true;
+    }
+  }
+
+  acceptConfirm() {
+    const fn = this._pendingConfirm;
+    this.closeConfirm();
+    fn?.();
   }
 
   updateMuteState(muted) {

@@ -62,6 +62,10 @@
           <span class="icon-btn__glyph" id="btn-mute-icon">♪</span>
           <span class="icon-btn__text" id="btn-mute-label">Sound</span>
         </button>
+        <button type="button" class="icon-btn" id="btn-fullscreen" aria-label="Toggle fullscreen" title="Fullscreen">
+          <span class="icon-btn__glyph" id="btn-fullscreen-icon">⛶</span>
+          <span class="icon-btn__text" id="btn-fullscreen-label">Full</span>
+        </button>
         <button type="button" class="icon-btn" id="btn-restart-hud" aria-label="Restart stage" title="Restart (R)">
           <span class="icon-btn__glyph">↻</span>
           <span class="icon-btn__text">Restart</span>
@@ -200,6 +204,22 @@
 
               <div class="setting-row">
                 <div class="setting-row__info">
+                  <span class="setting-row__title">Graphics Quality</span>
+                  <span class="setting-row__desc">Canvas resolution scale, particle density &amp; ambient effects</span>
+                </div>
+                <button type="button" class="toggle-btn is-on" id="btn-setting-quality">HIGH</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
+                  <span class="setting-row__title">Fullscreen Mode</span>
+                  <span class="setting-row__desc">Expand amphitheater viewport to full screen</span>
+                </div>
+                <button type="button" class="toggle-btn" id="btn-setting-fullscreen" aria-pressed="false">OFF</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row__info">
                   <span class="setting-row__title">Reduced Motion</span>
                   <span class="setting-row__desc">Softens panel transitions and ambient wave motion</span>
                 </div>
@@ -284,7 +304,7 @@
           <div class="panel__stack">
             <button type="button" class="btn btn--primary" id="btn-resume">Resume</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-restart">Restart Stage</button>
-            <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
+            <button type="button" class="btn btn--ghost" id="btn-paused-menu">Quit to Menu</button>
           </div>
         </div>
       </section>
@@ -354,6 +374,26 @@
           <div class="panel__stack">
             <button type="button" class="btn btn--primary" id="btn-retry-level">Retry</button>
             <button type="button" class="btn btn--ghost" id="btn-gameover-menu">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONFIRMATION DIALOG FOR DESTRUCTIVE ACTIONS -->
+      <section
+        class="overlay overlay--confirm"
+        id="overlay-confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        hidden
+      >
+        <div class="panel panel--compact panel--confirm">
+          <span class="badge badge--danger" id="confirm-badge">Confirm Action</span>
+          <h2 class="panel__title" id="confirm-title">Are you sure?</h2>
+          <p class="panel__subtitle" id="confirm-message">This action cannot be undone.</p>
+          <div class="confirm-actions">
+            <button type="button" class="btn btn--ghost" id="btn-confirm-cancel">Cancel</button>
+            <button type="button" class="btn btn--danger" id="btn-confirm-accept">Confirm</button>
           </div>
         </div>
       </section>

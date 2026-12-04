@@ -1,7 +1,7 @@
 import { GAME_STATES, SIM_CONFIG } from './config.js';
 import { LEVELS } from './levels.js';
 import { CIRCUIT_STATUS } from './network.js';
-import { clearProgress, loadProgress, saveProgress } from './storage.js';
+import { clearProgress, loadProgress, loadUserPrefs, saveProgress, saveUserPrefs } from './storage.js';
 
 const VALID_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: new Set([GAME_STATES.PLAYING]),
@@ -23,6 +23,7 @@ const VALID_TRANSITIONS = Object.freeze({
 export class GameStateManager {
   constructor() {
     const saved = loadProgress(LEVELS.length);
+    const savedPrefs = loadUserPrefs();
     this.state = GAME_STATES.MENU;
     this.unlockedLevelId = saved.unlockedLevelId;
     this.selectedLevelId = saved.unlockedLevelId;
@@ -47,7 +48,7 @@ export class GameStateManager {
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = 10;
     this.rotorRpm = 0;
-    this.rotorSpeedMultiplier = 1.0;
+    this.rotorSpeedMultiplier = savedPrefs.rotorSpeedMultiplier;
     this.stageTimerSeconds = 0;
     this.criticalOutageSeconds = 0;
     this.ambientSeconds = 0;
@@ -63,7 +64,9 @@ export class GameStateManager {
     this.lifeGraceSeconds = 0;
     this.activeFault = null;
     this.faultReason = '';
-    this.reducedMotion = false;
+    this.reducedMotion = savedPrefs.reducedMotion;
+    this.showHints = savedPrefs.showHints;
+    this.graphicsQuality = savedPrefs.graphicsQuality;
 
     this._listeners = new Set();
   }
@@ -218,6 +221,9 @@ export class GameStateManager {
       bestTimes: this.bestTimes,
       tutorialCompleted: this.tutorialCompleted,
       tutorialActive: this.tutorialActive,
+      reducedMotion: this.reducedMotion,
+      showHints: this.showHints,
+      graphicsQuality: this.graphicsQuality,
       level,
       score: this.score,
       lives: this.lives,
@@ -254,6 +260,20 @@ export class GameStateManager {
     for (const listener of this._listeners) {
       listener(snapshot);
     }
+  }
+
+  savePreferences() {
+    const saved = saveUserPrefs({
+      reducedMotion: this.reducedMotion,
+      showHints: this.showHints,
+      rotorSpeedMultiplier: this.rotorSpeedMultiplier,
+      graphicsQuality: this.graphicsQuality,
+    });
+    this.reducedMotion = saved.reducedMotion;
+    this.showHints = saved.showHints;
+    this.rotorSpeedMultiplier = saved.rotorSpeedMultiplier;
+    this.graphicsQuality = saved.graphicsQuality;
+    return saved;
   }
 
   destroy() {

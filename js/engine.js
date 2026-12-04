@@ -39,6 +39,7 @@ export class GameEngine {
     this.onToast = onToast;
 
     this.stateManager = new GameStateManager();
+    this.renderer?.setQuality?.(this.stateManager.graphicsQuality);
     this.tutorial = new TutorialController();
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetToMenuPreview(this.level);
@@ -100,13 +101,38 @@ export class GameEngine {
 
   setReducedMotion(enabled) {
     this.stateManager.reducedMotion = Boolean(enabled);
+    this.stateManager.savePreferences();
+  }
+
+  setShowHints(enabled) {
+    this.stateManager.showHints = Boolean(enabled);
+    this.stateManager.savePreferences();
+  }
+
+  setGraphicsQuality(quality) {
+    this.stateManager.graphicsQuality = quality;
+    const saved = this.stateManager.savePreferences();
+    this.renderer?.setQuality?.(saved.graphicsQuality);
+    return saved.graphicsQuality;
   }
 
   setRotorSpeedMultiplier(multiplier) {
     const clamped = Math.max(0.5, Math.min(2.0, Number(multiplier) || 1.0));
     this.stateManager.rotorSpeedMultiplier = clamped;
+    this.stateManager.savePreferences();
     this._emitHudUpdate();
     return clamped;
+  }
+
+  resetUserPreferences() {
+    this.stateManager.reducedMotion = false;
+    this.stateManager.showHints = true;
+    this.stateManager.rotorSpeedMultiplier = 1.0;
+    this.stateManager.graphicsQuality = 'high';
+    const saved = this.stateManager.savePreferences();
+    this.renderer?.setQuality?.(saved.graphicsQuality);
+    this._emitHudUpdate();
+    return saved;
   }
 
   cycleRotorSpeed() {
@@ -466,6 +492,7 @@ export class GameEngine {
         kind: isClutch ? 'clutch' : 'mallet',
         count: isClutch ? 14 : 8,
         reducedMotion: this.stateManager.reducedMotion,
+        graphicsQuality: this.stateManager.graphicsQuality,
       });
       if (isClutch && !outcome.rewardSuppressed) {
         this.audio.playTimingBonus(outcome.noteHz);
@@ -493,6 +520,7 @@ export class GameEngine {
       kind: outcome.dampened ? 'dampener' : 'collision',
       count: 9,
       reducedMotion: this.stateManager.reducedMotion,
+      graphicsQuality: this.stateManager.graphicsQuality,
     });
 
     if (outcome.gameOver) {
@@ -705,6 +733,7 @@ export class GameEngine {
         kind: 'clutch',
         count: 10,
         reducedMotion: this.stateManager.reducedMotion,
+        graphicsQuality: this.stateManager.graphicsQuality,
       });
     }
 

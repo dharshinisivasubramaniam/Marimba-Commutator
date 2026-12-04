@@ -52,6 +52,8 @@ export const SIM_CONFIG = Object.freeze({
 
 export const ROTOR_SPEED_PRESETS = Object.freeze([0.75, 1.0, 1.25, 1.5]);
 
+export const GRAPHICS_QUALITIES = Object.freeze(['high', 'medium', 'low']);
+
 export const PALETTE = Object.freeze({
   bgAmphitheater: '#0b0e14',
   bgStage: '#121722',

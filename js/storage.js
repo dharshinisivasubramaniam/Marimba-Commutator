@@ -4,8 +4,72 @@
  * best completion times with graceful fallback when storage is unavailable.
  */
 
+import { GRAPHICS_QUALITIES, ROTOR_SPEED_PRESETS } from './config.js';
+
 const STORAGE_KEY = 'marimba_commutator_progress_v1';
 const AUDIO_STORAGE_KEY = 'marimba_commutator_audio_v1';
+const PREFS_STORAGE_KEY = 'marimba_commutator_prefs_v1';
+
+export function createDefaultUserPrefs() {
+  return {
+    reducedMotion: false,
+    showHints: true,
+    rotorSpeedMultiplier: 1.0,
+    graphicsQuality: 'high',
+  };
+}
+
+function sanitizeUserPrefs(raw) {
+  const defaults = createDefaultUserPrefs();
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const speed = Number(raw.rotorSpeedMultiplier);
+  const validSpeed = ROTOR_SPEED_PRESETS.find((p) => Math.abs(p - speed) < 0.05);
+  const quality = GRAPHICS_QUALITIES.includes(raw.graphicsQuality)
+    ? raw.graphicsQuality
+    : defaults.graphicsQuality;
+
+  return {
+    reducedMotion: typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : defaults.reducedMotion,
+    showHints: typeof raw.showHints === 'boolean' ? raw.showHints : defaults.showHints,
+    rotorSpeedMultiplier: validSpeed ?? defaults.rotorSpeedMultiplier,
+    graphicsQuality: quality,
+  };
+}
+
+export function loadUserPrefs(storage = getSafeStorage()) {
+  const defaults = createDefaultUserPrefs();
+  if (!storage) return defaults;
+  try {
+    const rawText = storage.getItem(PREFS_STORAGE_KEY);
+    if (!rawText) return defaults;
+    return sanitizeUserPrefs(JSON.parse(rawText));
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveUserPrefs(prefs, storage = getSafeStorage()) {
+  const clean = sanitizeUserPrefs(prefs);
+  if (!storage) return clean;
+  try {
+    storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage write errors
+  }
+  return clean;
+}
+
+export function clearUserPrefs(storage = getSafeStorage()) {
+  const fresh = createDefaultUserPrefs();
+  if (!storage) return fresh;
+  try {
+    storage.removeItem(PREFS_STORAGE_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
+  return fresh;
+}
 
 export function createDefaultAudioPrefs() {
   return {

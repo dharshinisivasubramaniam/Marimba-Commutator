@@ -9,10 +9,19 @@ const ACTION_DEBOUNCE_MS = 85;
 const DRAG_THRESHOLD_STAGE = 26;
 
 export class InputHandler {
-  constructor({ canvas, toStageCoords, isGameplayActive, onPauseToggle, onRestart, onMuteToggle }) {
+  constructor({
+    canvas,
+    toStageCoords,
+    isGameplayActive,
+    onEscapeOverride,
+    onPauseToggle,
+    onRestart,
+    onMuteToggle,
+  }) {
     this.canvas = canvas;
     this.toStageCoords = toStageCoords;
     this.isGameplayActive = isGameplayActive;
+    this.onEscapeOverride = onEscapeOverride;
     this.onPauseToggle = onPauseToggle;
     this.onRestart = onRestart;
     this.onMuteToggle = onMuteToggle;
@@ -137,6 +146,11 @@ export class InputHandler {
     if (event.repeat) return;
     const targetTag = event.target?.tagName;
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
+
+    if (event.code === 'Escape' && this.onEscapeOverride?.()) {
+      event.preventDefault();
+      return;
+    }
 
     if (event.code === 'Space' || event.code === 'Escape') {
       if (event.code === 'Space' && targetTag === 'BUTTON') return;

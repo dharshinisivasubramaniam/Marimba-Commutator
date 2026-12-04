@@ -11,6 +11,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d');
 
     this.dpr = 1;
+    this.quality = 'high';
     this.viewWidth = 1;
     this.viewHeight = 1;
     this.scale = 1;
@@ -35,11 +36,19 @@ export class Renderer {
     }
   }
 
+  setQuality(quality) {
+    const clean = quality === 'low' || quality === 'medium' ? quality : 'high';
+    if (this.quality === clean) return;
+    this.quality = clean;
+    this.resize();
+  }
+
   resize() {
     const rect = this.container.getBoundingClientRect();
     this.viewWidth = Math.max(1, Math.floor(rect.width));
     this.viewHeight = Math.max(1, Math.floor(rect.height));
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 2;
+    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
     this.canvas.width = Math.floor(this.viewWidth * this.dpr);
     this.canvas.height = Math.floor(this.viewHeight * this.dpr);
@@ -76,14 +85,15 @@ export class Renderer {
     ctx.translate(this.offsetX, this.offsetY);
     ctx.scale(this.scale, this.scale);
 
-    this._drawAmphitheaterBackdrop(ctx, snapshot.elapsedSeconds, snapshot.reducedMotion);
+    const simplifyFx = Boolean(snapshot.reducedMotion || this.quality === 'low');
+    this._drawAmphitheaterBackdrop(ctx, snapshot.elapsedSeconds, simplifyFx);
 
     if (snapshot.level) {
       this._drawBaseRails(ctx, snapshot.level);
       this._drawActiveConnections(ctx, snapshot.level, snapshot.elapsedSeconds, snapshot.reducedMotion);
       this._drawJunctionSockets(ctx, snapshot.level);
       this._drawDampeners(ctx, snapshot.level);
-      this._drawRotatingObstacles(ctx, snapshot.level, snapshot.reducedMotion);
+      this._drawRotatingObstacles(ctx, snapshot.level, simplifyFx);
       this._drawTargetIndicators(ctx, snapshot.level);
       this._drawChargeNodes(ctx, snapshot.level, snapshot.elapsedSeconds, snapshot.reducedMotion);
       this._drawMalletBars(ctx, snapshot.level);

@@ -80,7 +80,7 @@ function applyRulePenalty(stateManager, stabilityDrain, scorePenalty, gameOverRe
 /**
  * Safely revert a colliding moving node back to its origin junction.
  */
-function deflectNodeToOrigin(level, node) {
+function deflectNodeToOrigin(level, node, stateManager = null) {
   const impactX = node.x;
   const impactY = node.y;
   node.isMoving = false;
@@ -100,7 +100,14 @@ function deflectNodeToOrigin(level, node) {
     toY: node.fromY,
     kind: 'collision',
   });
-  spawnParticles(level, { x: impactX, y: impactY, kind: 'collision', count: 12 });
+  spawnParticles(level, {
+    x: impactX,
+    y: impactY,
+    kind: 'collision',
+    count: 12,
+    reducedMotion: Boolean(stateManager?.reducedMotion),
+    graphicsQuality: stateManager?.graphicsQuality || 'high',
+  });
 }
 
 export function computeRotorRpm(level, speedMultiplier = 1.0) {
@@ -215,7 +222,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     if (hitRotor) {
       const key = `rotor:${hitRotor.id}:${node.id}`;
       hitRotor.collisionTimer = 0.42;
-      deflectNodeToOrigin(level, node);
+      deflectNodeToOrigin(level, node, stateManager);
 
       if (!frameCollisionOutcome && nodeReady && canTriggerCollision(level, key)) {
         markCollisionCooldown(level, key);
@@ -240,7 +247,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     } else if (overlapNode) {
       const key = `overlap:${[node.id, overlapNode.id].sort().join(':')}`;
       overlapNode.rejectTimer = 0.3;
-      deflectNodeToOrigin(level, node);
+      deflectNodeToOrigin(level, node, stateManager);
 
       if (!frameCollisionOutcome && nodeReady && canTriggerCollision(level, key)) {
         markCollisionCooldown(level, key);
@@ -264,7 +271,7 @@ export function stepPlayingPhysics(stateManager, level, dt) {
       }
     } else if (activeDamp) {
       const key = `damp-transit:${activeDamp.id}:${node.id}`;
-      deflectNodeToOrigin(level, node);
+      deflectNodeToOrigin(level, node, stateManager);
 
       if (!frameCollisionOutcome && nodeReady && canTriggerCollision(level, key)) {
         markCollisionCooldown(level, key);
@@ -590,6 +597,7 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
       kind: clutchWindow ? 'clutch' : 'mallet',
       count: clutchWindow ? 12 : 8,
       reducedMotion: stateManager.reducedMotion,
+      graphicsQuality: stateManager.graphicsQuality,
     });
   }
 
@@ -700,11 +708,12 @@ const PARTICLE_PALETTES = Object.freeze({
  */
 export function spawnParticles(
   level,
-  { x, y, kind = 'mallet', count = 10, reducedMotion = false }
+  { x, y, kind = 'mallet', count = 10, reducedMotion = false, graphicsQuality = 'high' }
 ) {
-  if (!level || !level.particles || reducedMotion) return;
+  if (!level || !level.particles || reducedMotion || graphicsQuality === 'low') return;
   const colors = PARTICLE_PALETTES[kind] || PARTICLE_PALETTES.mallet;
-  const n = Math.max(1, Math.min(18, count));
+  const scaledCount = graphicsQuality === 'medium' ? Math.max(2, Math.ceil(count * 0.5)) : count;
+  const n = Math.max(1, Math.min(18, scaledCount));
   const baseSpeed = kind === 'collision' ? 175 : kind === 'clutch' ? 155 : 120;
 
   for (let i = 0; i < n; i += 1) {

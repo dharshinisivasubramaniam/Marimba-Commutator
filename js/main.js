@@ -30,9 +30,12 @@ function bootstrap() {
     onNextLevel: () => engine.nextLevel(),
     onReturnToMenu: () => engine.returnToMenu(),
     onReducedMotionChange: (enabled) => engine.setReducedMotion(enabled),
+    onShowHintsChange: (enabled) => engine.setShowHints(enabled),
+    onGraphicsQualityChange: (quality) => engine.setGraphicsQuality(quality),
     onCycleRotorSpeed: () => engine.cycleRotorSpeed(),
-    onResetRotorSpeed: () => engine.setRotorSpeedMultiplier(1.0),
+    onResetPreferences: () => engine.resetUserPreferences(),
     onResetProgress: () => engine.resetProgress(),
+    onViewportResize: () => renderer.resize(),
     onSetMuted: (muted) => {
       const next = audio.setMuted(muted);
       ui.updateMuteState(next);
@@ -65,6 +68,13 @@ function bootstrap() {
     canvas,
     toStageCoords: (x, y, rect) => renderer.toStageCoords(x, y, rect),
     isGameplayActive: () => engine.stateManager.state === GAME_STATES.PLAYING,
+    onEscapeOverride: () => {
+      if (ui.isConfirmOpen()) {
+        ui.closeConfirm();
+        return true;
+      }
+      return false;
+    },
     onPauseToggle: () => engine.togglePause(),
     onRestart: () => engine.restartLevel(),
     onMuteToggle: () => {
