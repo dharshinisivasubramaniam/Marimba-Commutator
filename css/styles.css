@@ -181,6 +181,95 @@ button:focus-visible {
   color: var(--accent-coral);
 }
 
+/* Score & Combo Animations */
+.combo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-emerald-soft);
+  border: 1px solid rgba(82, 209, 138, 0.45);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  color: var(--accent-emerald);
+}
+
+.combo-badge[hidden] {
+  display: none;
+}
+
+.telemetry-pill.is-score-bump {
+  border-color: rgba(82, 209, 138, 0.55);
+  transform: scale(1.04);
+}
+
+.telemetry-pill.is-score-drop {
+  border-color: rgba(239, 100, 97, 0.65);
+  background: var(--accent-coral-soft);
+}
+
+.combo-badge.is-combo-up {
+  transform: scale(1.16);
+}
+
+/* Low Lives & Unstable Circuit Warnings */
+@keyframes warningPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 100, 97, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(239, 100, 97, 0.14);
+  }
+}
+
+.telemetry-pill.is-low-lives {
+  border-color: rgba(239, 100, 97, 0.72);
+  background: var(--accent-coral-soft);
+  animation: warningPulse 1.1s ease-in-out infinite;
+}
+
+.telemetry-pill.is-low-lives .life-pip:not(.is-lost) {
+  background: var(--accent-coral);
+  box-shadow: 0 0 10px var(--accent-coral);
+}
+
+.telemetry-pill.is-unstable {
+  border-color: rgba(234, 179, 84, 0.62);
+}
+
+.telemetry-pill.is-critical {
+  border-color: rgba(239, 100, 97, 0.75);
+  background: var(--accent-coral-soft);
+  animation: warningPulse 1.1s ease-in-out infinite;
+}
+
+.telemetry-pill {
+  transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+}
+
+.stability-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.stability-chip.is-unstable {
+  border-color: rgba(234, 179, 84, 0.55);
+  color: var(--accent-amber-bright);
+  background: var(--accent-amber-soft);
+}
+
+.stability-chip.is-critical {
+  border-color: rgba(239, 100, 97, 0.65);
+  color: #ffd3d2;
+  background: var(--accent-coral-soft);
+}
+
 /* Lives Resonance Pips */
 .lives-pips {
   display: inline-flex;

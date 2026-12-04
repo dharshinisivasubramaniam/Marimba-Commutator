@@ -44,6 +44,8 @@ export class GameStateManager {
     this.ambientSeconds = 0;
     this.beatClockSeconds = 0;
     this.comboStreak = 0;
+    this.bestCombo = 0;
+    this.levelCompletedAwarded = false;
     this.anyRotorDampened = false;
     this.anyDampenerActive = false;
     this.anyDampenerTelegraphing = false;
@@ -89,6 +91,8 @@ export class GameStateManager {
     this.stageTimerSeconds = 0;
     this.beatClockSeconds = 0;
     this.comboStreak = 0;
+    this.bestCombo = 0;
+    this.levelCompletedAwarded = false;
     this.anyRotorDampened = false;
     this.anyDampenerActive = false;
     this.anyDampenerTelegraphing = false;
@@ -102,6 +106,10 @@ export class GameStateManager {
     this.flowProgressSeconds = 0;
     this.targetFlowSeconds = level.targetFlowSeconds;
     this.stageTimerSeconds = 0;
+    this.beatClockSeconds = 0;
+    this.comboStreak = 0;
+    this.bestCombo = 0;
+    this.levelCompletedAwarded = false;
     this.stability = 100;
     this.lives = this.maxLives;
     this.stageSyncPercent = 0;
@@ -132,6 +140,8 @@ export class GameStateManager {
       circuitStatus: this.circuitStatus,
       connectedNodes: this.connectedNodes,
       totalNodes: this.totalNodes,
+      comboStreak: this.comboStreak,
+      bestCombo: this.bestCombo,
       rotorRpm: this.rotorRpm,
       rotorSpeedMultiplier: this.rotorSpeedMultiplier,
       timerSeconds: this.stageTimerSeconds,

@@ -18,17 +18,18 @@
       </div>
 
       <div class="hud__telemetry" aria-label="Circuit telemetry">
-        <div class="telemetry-pill" title="Score">
+        <div class="telemetry-pill" id="hud-score-pill" title="Score & Combo">
           <span class="telemetry-pill__label">Score</span>
           <span class="telemetry-pill__value telemetry-pill__value--accent" id="hud-score-value">0000</span>
+          <span class="combo-badge" id="hud-combo-badge" hidden>×2</span>
         </div>
 
-        <div class="telemetry-pill" title="Current Level">
+        <div class="telemetry-pill" title="Current Level & Sync">
           <span class="telemetry-pill__label">Level</span>
-          <span class="telemetry-pill__value" id="hud-level-value">1 / 8</span>
+          <span class="telemetry-pill__value" id="hud-level-value">1/8 · 0%</span>
         </div>
 
-        <div class="telemetry-pill" title="Continuous DC Flow">
+        <div class="telemetry-pill" id="hud-flow-pill" title="Real-Time DC Flow">
           <span class="telemetry-pill__label">DC Flow</span>
           <div class="flow-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-flow-bar-wrap">
             <div class="flow-meter__fill" id="hud-flow-bar"></div>
@@ -41,7 +42,7 @@
           <span class="telemetry-pill__value telemetry-pill__value--accent" id="hud-rotor-speed-value">0 RPM · 1.0×</span>
         </button>
 
-        <div class="telemetry-pill" title="Resonance Lives">
+        <div class="telemetry-pill" id="hud-lives-pill" title="Resonance Lives">
           <span class="telemetry-pill__label">Lives</span>
           <span class="lives-pips" id="hud-lives-pips" aria-label="3 of 3 lives">
             <span class="life-pip"></span>
@@ -318,6 +319,7 @@
         <span class="hint-desktop"><strong>R</strong> restart</span>
       </div>
       <div class="control-bar__status">
+        <span class="stability-chip" id="hud-stability-badge">Stab 100%</span>
         <span class="status-dot" id="status-dampener-dot"></span>
         <span id="status-dampener-text">Dampeners Clear</span>
       </div>

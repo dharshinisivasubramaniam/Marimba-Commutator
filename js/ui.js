@@ -27,6 +27,12 @@ export class UIController {
   constructor(actions) {
     this.actions = actions;
     this._toastTimer = null;
+    this._scoreAnimFrame = null;
+    this._scorePulseTimer = null;
+    this._comboPulseTimer = null;
+    this._displayedScore = 0;
+    this._targetScore = 0;
+    this._lastCombo = 0;
     this._abortController = new AbortController();
     this.menuView = MENU_VIEWS.HOME;
     this.preferences = {
@@ -38,15 +44,20 @@ export class UIController {
       app: document.getElementById('app'),
       hudAmphitheater: document.getElementById('hud-amphitheater'),
       hudLevelName: document.getElementById('hud-level-name'),
+      hudScorePill: document.getElementById('hud-score-pill'),
       hudScoreValue: document.getElementById('hud-score-value'),
+      hudComboBadge: document.getElementById('hud-combo-badge'),
       hudLevelValue: document.getElementById('hud-level-value'),
+      hudFlowPill: document.getElementById('hud-flow-pill'),
       hudFlowWrap: document.getElementById('hud-flow-bar-wrap'),
       hudFlowBar: document.getElementById('hud-flow-bar'),
       hudFlowValue: document.getElementById('hud-flow-value'),
       btnRotorSpeed: document.getElementById('btn-rotor-speed'),
       hudRotorSpeedValue: document.getElementById('hud-rotor-speed-value'),
+      hudLivesPill: document.getElementById('hud-lives-pill'),
       hudLivesPips: document.getElementById('hud-lives-pips'),
       hudTimerValue: document.getElementById('hud-timer-value'),
+      hudStabilityBadge: document.getElementById('hud-stability-badge'),
 
       btnMute: document.getElementById('btn-mute'),
       btnMuteIcon: document.getElementById('btn-mute-icon'),
@@ -300,7 +311,10 @@ export class UIController {
     }
 
     if (state === GAME_STATES.MENU) {
+      this._resetScoreAnimation(0);
       this._renderLevelCards(selectedLevelId, completedLevelIds);
+    } else if (state === GAME_STATES.PLAYING && score === 0) {
+      this._resetScoreAnimation(0);
     } else if (state === GAME_STATES.PAUSED && level) {
       this.els.pausedStageLabel.textContent = `Stage ${level.id} — ${level.name}`;
     } else if (state === GAME_STATES.LEVEL_COMPLETE && level) {
@@ -323,11 +337,13 @@ export class UIController {
   updateHud({
     level,
     score = 0,
+    stability = 100,
     flowPercent = 0,
     stageSyncPercent = 0,
     circuitStatus = 'FLOWING',
     connectedNodes = 0,
     totalNodes = 0,
+    comboStreak = 0,
     rotorRpm = 0,
     rotorSpeedMultiplier = 1.0,
     lives = 3,
@@ -342,12 +358,17 @@ export class UIController {
     this.els.hudAmphitheater.textContent = level.amphitheater;
     this.els.hudLevelName.textContent = level.name;
 
-    this.els.hudScoreValue.textContent = String(score).padStart(4, '0');
+    this._animateScoreTo(score);
+    this._updateComboBadge(comboStreak);
     this.els.hudLevelValue.textContent = `${level.id}/${totalLevels} · ${stageSyncPercent}%`;
 
     const isFault = circuitStatus === 'OPEN' || circuitStatus === 'SHORT';
     const isPartial = circuitStatus === 'PARTIAL';
+    const isCriticalStab = stability < 35 || isFault;
+    const isUnstableStab = !isCriticalStab && (stability < 60 || isPartial);
 
+    this.els.hudFlowPill.classList.toggle('is-critical', isCriticalStab);
+    this.els.hudFlowPill.classList.toggle('is-unstable', isUnstableStab);
     this.els.hudFlowBar.style.width = `${flowPercent}%`;
     this.els.hudFlowBar.classList.toggle('is-fault', isFault);
     this.els.hudFlowBar.classList.toggle('is-partial', isPartial);
@@ -370,6 +391,11 @@ export class UIController {
       pip.classList.toggle('is-lost', idx >= lives);
     });
     this.els.hudLivesPips.setAttribute('aria-label', `${lives} of ${maxLives} lives`);
+    this.els.hudLivesPill.classList.toggle('is-low-lives', lives <= 1);
+
+    this.els.hudStabilityBadge.textContent = `Stab ${stability}%`;
+    this.els.hudStabilityBadge.classList.toggle('is-critical', isCriticalStab);
+    this.els.hudStabilityBadge.classList.toggle('is-unstable', isUnstableStab);
 
     this.els.statusDampenerDot.classList.toggle('is-fault', isFault);
     this.els.statusDampenerDot.classList.toggle(
@@ -390,6 +416,79 @@ export class UIController {
     } else {
       this.els.statusDampenerText.textContent = `DC Flowing (${connectedNodes}/${totalNodes} Nodes)`;
     }
+  }
+
+  _resetScoreAnimation(value = 0) {
+    if (this._scoreAnimFrame !== null) {
+      cancelAnimationFrame(this._scoreAnimFrame);
+      this._scoreAnimFrame = null;
+    }
+    clearTimeout(this._scorePulseTimer);
+    clearTimeout(this._comboPulseTimer);
+    this._displayedScore = value;
+    this._targetScore = value;
+    this._lastCombo = 0;
+    this.els.hudScoreValue.textContent = String(value).padStart(4, '0');
+    this.els.hudScorePill.classList.remove('is-score-bump', 'is-score-drop');
+    this.els.hudComboBadge.hidden = true;
+  }
+
+  _animateScoreTo(nextScore) {
+    if (nextScore === this._targetScore) return;
+    const delta = nextScore - this._targetScore;
+    this._targetScore = nextScore;
+
+    // Pulse pill on significant score jumps or drops
+    if (delta >= 20 || delta < 0) {
+      clearTimeout(this._scorePulseTimer);
+      this.els.hudScorePill.classList.toggle('is-score-bump', delta > 0);
+      this.els.hudScorePill.classList.toggle('is-score-drop', delta < 0);
+      this._scorePulseTimer = setTimeout(() => {
+        this.els.hudScorePill.classList.remove('is-score-bump', 'is-score-drop');
+      }, 240);
+    }
+
+    if (this.preferences.reducedMotion) {
+      if (this._scoreAnimFrame !== null) {
+        cancelAnimationFrame(this._scoreAnimFrame);
+        this._scoreAnimFrame = null;
+      }
+      this._displayedScore = nextScore;
+      this.els.hudScoreValue.textContent = String(nextScore).padStart(4, '0');
+      return;
+    }
+
+    if (this._scoreAnimFrame !== null) return;
+    const stepRoll = () => {
+      const diff = this._targetScore - this._displayedScore;
+      if (Math.abs(diff) <= 1) {
+        this._displayedScore = this._targetScore;
+        this.els.hudScoreValue.textContent = String(this._displayedScore).padStart(4, '0');
+        this._scoreAnimFrame = null;
+        return;
+      }
+      this._displayedScore += Math.sign(diff) * Math.max(1, Math.ceil(Math.abs(diff) * 0.25));
+      this.els.hudScoreValue.textContent = String(this._displayedScore).padStart(4, '0');
+      this._scoreAnimFrame = requestAnimationFrame(stepRoll);
+    };
+    this._scoreAnimFrame = requestAnimationFrame(stepRoll);
+  }
+
+  _updateComboBadge(comboStreak) {
+    const show = comboStreak >= 2;
+    this.els.hudComboBadge.hidden = !show;
+    if (show) {
+      this.els.hudComboBadge.textContent = `×${comboStreak}`;
+      if (comboStreak > this._lastCombo) {
+        clearTimeout(this._comboPulseTimer);
+        this.els.hudComboBadge.classList.add('is-combo-up');
+        this._comboPulseTimer = setTimeout(
+          () => this.els.hudComboBadge.classList.remove('is-combo-up'),
+          180
+        );
+      }
+    }
+    this._lastCombo = comboStreak;
   }
 
   updateMuteState(muted) {
@@ -413,6 +512,12 @@ export class UIController {
 
   destroy() {
     clearTimeout(this._toastTimer);
+    clearTimeout(this._scorePulseTimer);
+    clearTimeout(this._comboPulseTimer);
+    if (this._scoreAnimFrame !== null) {
+      cancelAnimationFrame(this._scoreAnimFrame);
+      this._scoreAnimFrame = null;
+    }
     this._toastTimer = null;
     this._abortController.abort();
   }

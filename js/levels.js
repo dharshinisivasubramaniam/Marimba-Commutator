@@ -688,6 +688,8 @@ export function createLevelRuntime(levelId) {
         activeDampenerId: null,
         rejectTimer: 0,
         hitCooldown: 0,
+        rewardCooldown: 0,
+        lastRewardedFromId: null,
       };
     }),
     malletBars,

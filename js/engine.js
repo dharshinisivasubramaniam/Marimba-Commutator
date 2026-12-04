@@ -385,11 +385,14 @@ export class GameEngine {
         y: outcome.junction.y,
         kind: isClutch ? 'bonus' : 'success',
       });
-      if (isClutch) {
+      if (isClutch && !outcome.rewardSuppressed) {
         this.audio.playTimingBonus(outcome.noteHz);
         this.onToast?.(`Off-Beat Clutch! +${outcome.bonusScore} pts (+Stability)`, false);
       } else {
         this.audio.playMalletHit(outcome.noteHz);
+        if (!outcome.rewardSuppressed && outcome.comboStreak >= 2) {
+          this.onToast?.(`Combo ×${outcome.comboStreak}! +${outcome.bonusScore} pts`, false);
+        }
       }
       this._refreshIndicators();
       this._emitHudUpdate();

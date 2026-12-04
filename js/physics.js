@@ -190,6 +190,9 @@ export function stepPlayingPhysics(stateManager, level, dt) {
     if (node.hitCooldown > 0) {
       node.hitCooldown = Math.max(0, node.hitCooldown - dt);
     }
+    if (node.rewardCooldown > 0) {
+      node.rewardCooldown = Math.max(0, node.rewardCooldown - dt);
+    }
 
     if (!node.isMoving) continue;
 
@@ -393,6 +396,13 @@ export function stepPlayingPhysics(stateManager, level, dt) {
 
     if (stateManager.flowProgressSeconds >= level.targetFlowSeconds) {
       stateManager.stageSyncPercent = 100;
+      if (!stateManager.levelCompletedAwarded) {
+        stateManager.levelCompletedAwarded = true;
+        const clearBonus =
+          stateManager.lives * SIM_CONFIG.STAGE_CLEAR_LIFE_BONUS +
+          Math.round(stateManager.stability);
+        stateManager.score += clearBonus;
+      }
       return { event: 'LEVEL_COMPLETE' };
     }
   }
@@ -508,13 +518,38 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
     const reason = overlapAtTarget && !blockedByRotor
       ? `Target occupied by ${overlapAtTarget.charge} node.`
       : check.reason;
+
+    if (targetJunctionId !== node.junctionId) {
+      const invKey = `invalid:${node.id}:${targetJunctionId}`;
+      if (canTriggerCollision(level, invKey)) {
+        markCollisionCooldown(level, invKey);
+        const pen = applyRulePenalty(
+          stateManager,
+          SIM_CONFIG.INVALID_MOVE_STABILITY_PENALTY,
+          SIM_CONFIG.INVALID_MOVE_SCORE_PENALTY,
+          `Invalid rail adjustment (${reason}) drained final resonance life.`
+        );
+        if (pen.gameOver) {
+          return { valid: false, gameOver: true, reason: pen.reason };
+        }
+        if (pen.lifeLost) {
+          return {
+            valid: false,
+            lifeLost: true,
+            lives: pen.lives,
+            reason: `${reason} Lives remaining: ${pen.lives}`,
+          };
+        }
+      }
+    }
     return { valid: false, reason };
   }
 
   const clutchWindow =
     Boolean(node.isDampenerTelegraphing) || isJunctionTelegraphing(targetJunction, level.dampeners);
 
-  node.fromJunctionId = node.junctionId;
+  const prevJunctionId = node.junctionId;
+  node.fromJunctionId = prevJunctionId;
   node.fromX = node.x;
   node.fromY = node.y;
   node.junctionId = targetJunction.id;
@@ -530,17 +565,26 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
     malletBar.strikeTimer = 0.3;
   }
 
-  stateManager.comboStreak += 1;
-  const rhythmBonus = SIM_CONFIG.TIMING_RHYTHM_BONUS_STEP * Math.min(4, stateManager.comboStreak);
-  const clutchBonus = clutchWindow ? SIM_CONFIG.TIMING_CLUTCH_BONUS_SCORE : 0;
-  const totalAdded = SIM_CONFIG.ROTOR_INDEX_SCORE + rhythmBonus + clutchBonus;
-  stateManager.score += totalAdded;
+  const isDuplicatePingPong =
+    node.rewardCooldown > 0 && node.lastRewardedFromId === targetJunction.id;
+  let totalAdded = 0;
 
-  if (clutchWindow) {
-    stateManager.stability = Math.min(
-      100,
-      stateManager.stability + SIM_CONFIG.TIMING_CLUTCH_STABILITY_GAIN
-    );
+  if (!isDuplicatePingPong) {
+    stateManager.comboStreak += 1;
+    stateManager.bestCombo = Math.max(stateManager.bestCombo, stateManager.comboStreak);
+    const rhythmBonus = SIM_CONFIG.TIMING_RHYTHM_BONUS_STEP * Math.min(4, stateManager.comboStreak);
+    const clutchBonus = clutchWindow ? SIM_CONFIG.TIMING_CLUTCH_BONUS_SCORE : 0;
+    totalAdded = SIM_CONFIG.ROTOR_INDEX_SCORE + rhythmBonus + clutchBonus;
+    stateManager.score += totalAdded;
+    node.rewardCooldown = SIM_CONFIG.NODE_REWARD_COOLDOWN;
+    node.lastRewardedFromId = prevJunctionId;
+
+    if (clutchWindow) {
+      stateManager.stability = Math.min(
+        100,
+        stateManager.stability + SIM_CONFIG.TIMING_CLUTCH_STABILITY_GAIN
+      );
+    }
   }
 
   const fault = evaluateRailOccupancy(level);
@@ -551,8 +595,9 @@ export function attemptNodeSwitch(stateManager, level, node, targetJunctionId) {
 
   return {
     valid: true,
-    timingTier: clutchWindow ? 'CLUTCH' : 'CLEAN',
+    timingTier: clutchWindow && !isDuplicatePingPong ? 'CLUTCH' : 'CLEAN',
     bonusScore: totalAdded,
+    rewardSuppressed: isDuplicatePingPong,
     comboStreak: stateManager.comboStreak,
     noteHz: malletBar ? malletBar.noteHz : 329.63,
     node,
