@@ -177,16 +177,26 @@ export class UIController {
     this.els.btnHowtoBack.addEventListener('click', () => this.setMenuView(MENU_VIEWS.HOME), opts);
     this.els.btnHowtoPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
 
-    // HUD Controls
-    this.els.btnRotorSpeed.addEventListener('click', () => {
+    // HUD Controls (blur after pointer clicks so Space always controls pause)
+    this.els.btnRotorSpeed.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
       const next = this.actions.onCycleRotorSpeed?.();
       if (next !== undefined) {
         this.els.btnSettingRotorSpeed.textContent = `${next.toFixed(2).replace(/\.00$/, '.0')}×`;
       }
     }, opts);
-    this.els.btnMute.addEventListener('click', () => this.actions.onToggleMute(), opts);
-    this.els.btnRestartHud.addEventListener('click', () => this.actions.onRestart(), opts);
-    this.els.btnPause.addEventListener('click', () => this.actions.onPauseToggle(), opts);
+    this.els.btnMute.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.actions.onToggleMute();
+    }, opts);
+    this.els.btnRestartHud.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.actions.onRestart();
+    }, opts);
+    this.els.btnPause.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.actions.onPauseToggle();
+    }, opts);
 
     // Pause / Complete / Game Over Overlays
     this.els.btnResume.addEventListener('click', () => this.actions.onResume(), opts);

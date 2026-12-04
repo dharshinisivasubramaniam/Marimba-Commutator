@@ -1,4 +1,5 @@
 import { AudioManager } from './audio.js';
+import { GAME_STATES } from './config.js';
 import { GameEngine } from './engine.js';
 import { InputHandler } from './input.js';
 import { Renderer } from './renderer.js';
@@ -49,6 +50,7 @@ function bootstrap() {
   const input = new InputHandler({
     canvas,
     toStageCoords: (x, y, rect) => renderer.toStageCoords(x, y, rect),
+    isGameplayActive: () => engine.stateManager.state === GAME_STATES.PLAYING,
     onPauseToggle: () => engine.togglePause(),
     onRestart: () => engine.restartLevel(),
     onMuteToggle: () => {

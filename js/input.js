@@ -9,9 +9,10 @@ const ACTION_DEBOUNCE_MS = 85;
 const DRAG_THRESHOLD_STAGE = 26;
 
 export class InputHandler {
-  constructor({ canvas, toStageCoords, onPauseToggle, onRestart, onMuteToggle }) {
+  constructor({ canvas, toStageCoords, isGameplayActive, onPauseToggle, onRestart, onMuteToggle }) {
     this.canvas = canvas;
     this.toStageCoords = toStageCoords;
+    this.isGameplayActive = isGameplayActive;
     this.onPauseToggle = onPauseToggle;
     this.onRestart = onRestart;
     this.onMuteToggle = onMuteToggle;
@@ -102,8 +103,9 @@ export class InputHandler {
 
     this._resetPointerTracking(event.pointerId);
 
-    // If the user dragged from a node toward a rail/junction, enqueue drag-drop switch
-    if (wasDrag && startPoint && this._canEnqueueAction(performance.now())) {
+    // Complete active drag gesture (bypass pointerdown debounce so fast swipes work)
+    if (wasDrag && startPoint) {
+      this._lastActionTime = performance.now();
       this._actionQueue.push({
         type: 'DRAG_SWITCH',
         from: startPoint,
@@ -150,6 +152,11 @@ export class InputHandler {
 
     if (event.code === 'KeyM') {
       this.onMuteToggle?.();
+      return;
+    }
+
+    // Gameplay-only node selection & directional switching
+    if (this.isGameplayActive && !this.isGameplayActive()) {
       return;
     }
 
