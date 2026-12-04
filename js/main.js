@@ -20,6 +20,7 @@ function bootstrap() {
 
   const ui = new UIController({
     onSelectLevel: (levelId) => engine.selectLevel(levelId),
+    onResumeSavedSession: () => engine.resumeSavedSession(),
     onStartGame: () => engine.startLevel(),
     onStartTutorial: () => engine.startTutorial(),
     onAdvanceTutorial: () => engine.advanceTutorial(),

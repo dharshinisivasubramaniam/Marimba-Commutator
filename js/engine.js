@@ -49,6 +49,7 @@ export class GameEngine {
     this._lastTimestamp = 0;
     this._lastHudEmitAt = -1;
     this._lastFaultToastAt = -10;
+    this._lastSessionSaveAt = 0;
     this._completionProcessed = false;
 
     this._tick = this._tick.bind(this);
@@ -73,6 +74,10 @@ export class GameEngine {
 
     this._lastTimestamp = performance.now();
     this._scheduleNextFrame();
+
+    if (this.stateManager.hadStorageRecovery) {
+      this.onToast?.('Corrupted save data detected — restored safe defaults.', true);
+    }
   }
 
   stop() {
@@ -165,6 +170,7 @@ export class GameEngine {
     }
     this.audio.unlock();
     this.stateManager.selectLevel(levelId);
+    this.stateManager.clearSessionCheckpoint();
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetForLevel(this.level);
 
@@ -180,6 +186,7 @@ export class GameEngine {
     this.input?.clearQueue();
     this._lastHudEmitAt = -1;
     this._lastFaultToastAt = -10;
+    this._lastSessionSaveAt = 0;
     this._completionProcessed = false;
 
     stepPlayingPhysics(this.stateManager, this.level, 0);
@@ -193,6 +200,35 @@ export class GameEngine {
       const objText = this.level.objective?.summary || this.level.tuningNote;
       this.onToast?.(`Stage ${this.level.id}: ${objText}`, false);
     }
+    return true;
+  }
+
+  resumeSavedSession() {
+    const session = this.stateManager.savedSession;
+    if (!session || !this.stateManager.isLevelUnlocked(session.levelId)) {
+      return this.startLevel();
+    }
+    this.audio.unlock();
+    this.tutorial.stop(this.stateManager, false);
+    this.stateManager.selectLevel(session.levelId);
+    this.level = createLevelRuntime(session.levelId);
+    this.stateManager.restoreSession(session, this.level);
+
+    this.input?.clearQueue();
+    this._lastHudEmitAt = -1;
+    this._lastFaultToastAt = -10;
+    this._lastSessionSaveAt = session.stageTimerSeconds;
+    this._completionProcessed = false;
+
+    stepPlayingPhysics(this.stateManager, this.level, 0);
+    this.stateManager.setState(GAME_STATES.PLAYING);
+    this.stateManager.notify(this.level);
+    this._emitHudUpdate();
+    this._emitTutorialUpdate();
+    this.onToast?.(
+      `Resumed Stage ${this.level.id} (${this.stateManager.stageSyncPercent}% Sync)`,
+      false
+    );
     return true;
   }
 
@@ -244,6 +280,7 @@ export class GameEngine {
 
   pause() {
     if (this.stateManager.setState(GAME_STATES.PAUSED)) {
+      this.stateManager.saveSessionCheckpoint(this.level);
       this.renderer.canvas.style.cursor = 'default';
       this.stateManager.notify(this.level);
     }
@@ -268,6 +305,7 @@ export class GameEngine {
 
   returnToMenu() {
     this.tutorial.stop(this.stateManager, false);
+    this.stateManager.recordRunEndStats();
     this.level = createLevelRuntime(this.stateManager.selectedLevelId);
     this.stateManager.resetToMenuPreview(this.level);
     this.input?.clearQueue();
@@ -691,6 +729,14 @@ export class GameEngine {
       this._lastHudEmitAt = this.stateManager.stageTimerSeconds;
       this._emitHudUpdate();
     }
+
+    if (
+      !this.tutorial.isActive &&
+      this.stateManager.stageTimerSeconds - this._lastSessionSaveAt >= 1.5
+    ) {
+      this._lastSessionSaveAt = this.stateManager.stageTimerSeconds;
+      this.stateManager.saveSessionCheckpoint(this.level);
+    }
   }
 
   render() {
@@ -754,6 +800,7 @@ export class GameEngine {
       this.tutorial.stop(this.stateManager, false);
       this._emitTutorialUpdate();
     }
+    this.stateManager.recordRunEndStats();
     this.stateManager.faultReason = reason;
     this.audio.playGameOver();
     this.renderer.canvas.style.cursor = 'default';
@@ -771,6 +818,12 @@ export class GameEngine {
   }
 
   destroy() {
+    if (
+      this.stateManager.state === GAME_STATES.PLAYING ||
+      this.stateManager.state === GAME_STATES.PAUSED
+    ) {
+      this.stateManager.saveSessionCheckpoint(this.level);
+    }
     this.stop();
     this._unsubscribeState?.();
     this._unsubscribeState = null;

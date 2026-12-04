@@ -1,7 +1,16 @@
 import { GAME_STATES, SIM_CONFIG } from './config.js';
 import { LEVELS } from './levels.js';
 import { CIRCUIT_STATUS } from './network.js';
-import { clearProgress, loadProgress, loadUserPrefs, saveProgress, saveUserPrefs } from './storage.js';
+import {
+  clearActiveSession,
+  clearProgress,
+  loadActiveSession,
+  loadProgress,
+  loadUserPrefs,
+  saveActiveSession,
+  saveProgress,
+  saveUserPrefs,
+} from './storage.js';
 
 const VALID_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: new Set([GAME_STATES.PLAYING]),
@@ -26,11 +35,15 @@ export class GameStateManager {
     const savedPrefs = loadUserPrefs();
     this.state = GAME_STATES.MENU;
     this.unlockedLevelId = saved.unlockedLevelId;
-    this.selectedLevelId = saved.unlockedLevelId;
+    this.selectedLevelId = saved.selectedLevelId || saved.unlockedLevelId;
     this.completedLevelIds = new Set(saved.completedLevelIds);
     this.bestScores = { ...saved.bestScores };
     this.bestTimes = { ...saved.bestTimes };
     this.tutorialCompleted = Boolean(saved.tutorialCompleted);
+    this.stats = { ...saved.stats };
+    this.hadStorageRecovery = Boolean(saved.recoveredFromCorruption);
+    this.savedSession = loadActiveSession(LEVELS, this.unlockedLevelId);
+    this._flushedRunStats = { switches: 0, clutch: 0, seconds: 0 };
     this.tutorialActive = false;
     this.tutorialHoldSync = false;
 
@@ -90,13 +103,20 @@ export class GameStateManager {
     return levelId >= 1 && levelId <= this.unlockedLevelId;
   }
 
-  selectLevel(levelId) {
+  selectLevel(levelId, persist = true) {
     const clamped = Math.max(1, Math.min(LEVELS.length, levelId));
     if (!this.isLevelUnlocked(clamped)) {
       return false;
     }
-    this.selectedLevelId = clamped;
+    if (this.selectedLevelId !== clamped) {
+      this.selectedLevelId = clamped;
+      if (persist) this.persistProgress();
+    }
     return true;
+  }
+
+  _resetRunTrackers() {
+    this._flushedRunStats = { switches: 0, clutch: 0, seconds: 0 };
   }
 
   resetForLevel(level) {
@@ -127,6 +147,7 @@ export class GameStateManager {
     this.faultReason = '';
     this.tutorialActive = false;
     this.tutorialHoldSync = false;
+    this._resetRunTrackers();
   }
 
   resetToMenuPreview(level) {
@@ -152,6 +173,45 @@ export class GameStateManager {
     this.faultReason = '';
     this.tutorialActive = false;
     this.tutorialHoldSync = false;
+    this._resetRunTrackers();
+  }
+
+  _syncLifetimeRunDelta() {
+    const dSwitches = Math.max(0, this.successfulSwitches - this._flushedRunStats.switches);
+    const dClutch = Math.max(0, this.clutchTimings - this._flushedRunStats.clutch);
+    const dSec = Math.max(0, this.stageTimerSeconds - this._flushedRunStats.seconds);
+
+    this.stats.totalSwitches += dSwitches;
+    this.stats.totalClutchTimings += dClutch;
+    this.stats.totalPlaySeconds = Number((this.stats.totalPlaySeconds + dSec).toFixed(1));
+    this.stats.bestCombo = Math.max(this.stats.bestCombo, this.bestCombo);
+
+    this._flushedRunStats.switches = this.successfulSwitches;
+    this._flushedRunStats.clutch = this.clutchTimings;
+    this._flushedRunStats.seconds = this.stageTimerSeconds;
+  }
+
+  persistProgress() {
+    const persisted = saveProgress(
+      {
+        unlockedLevelId: this.unlockedLevelId,
+        selectedLevelId: this.selectedLevelId,
+        completedLevelIds: Array.from(this.completedLevelIds),
+        bestScores: this.bestScores,
+        bestTimes: this.bestTimes,
+        tutorialCompleted: this.tutorialCompleted,
+        stats: this.stats,
+      },
+      LEVELS.length
+    );
+    this.unlockedLevelId = persisted.unlockedLevelId;
+    this.selectedLevelId = persisted.selectedLevelId;
+    this.completedLevelIds = new Set(persisted.completedLevelIds);
+    this.bestScores = { ...persisted.bestScores };
+    this.bestTimes = { ...persisted.bestTimes };
+    this.tutorialCompleted = Boolean(persisted.tutorialCompleted);
+    this.stats = { ...persisted.stats };
+    return persisted;
   }
 
   markLevelCompleted(levelId) {
@@ -169,46 +229,111 @@ export class GameStateManager {
       this.bestTimes[levelId] = elapsed;
     }
 
-    const persisted = saveProgress(
-      {
-        unlockedLevelId: this.unlockedLevelId,
-        completedLevelIds: Array.from(this.completedLevelIds),
-        bestScores: this.bestScores,
-        bestTimes: this.bestTimes,
-        tutorialCompleted: this.tutorialCompleted,
-      },
-      LEVELS.length
-    );
-    this.unlockedLevelId = persisted.unlockedLevelId;
-    this.completedLevelIds = new Set(persisted.completedLevelIds);
-    this.bestScores = { ...persisted.bestScores };
-    this.bestTimes = { ...persisted.bestTimes };
-    this.tutorialCompleted = Boolean(persisted.tutorialCompleted);
+    this._syncLifetimeRunDelta();
+    this.stats.stagesClearedCount += 1;
+    const sumBest = Object.values(this.bestScores).reduce((acc, s) => acc + s, 0);
+    this.stats.totalScore = Math.max(this.stats.totalScore, sumBest);
+    this.clearSessionCheckpoint();
+    this.persistProgress();
+  }
+
+  recordRunEndStats() {
+    this._syncLifetimeRunDelta();
+    this.clearSessionCheckpoint();
+    this.persistProgress();
   }
 
   markTutorialCompleted() {
     if (this.tutorialCompleted) return;
     this.tutorialCompleted = true;
-    saveProgress(
+    this.persistProgress();
+  }
+
+  saveSessionCheckpoint(level) {
+    if (!level || this.levelCompletedAwarded) return null;
+    if (this.stageTimerSeconds < 2 && this.score <= 0) return null;
+
+    const nodeJunctions = {};
+    for (const node of level.nodes) {
+      nodeJunctions[node.id] = node.isMoving ? node.fromJunctionId : node.junctionId;
+    }
+
+    this._syncLifetimeRunDelta();
+    this.persistProgress();
+
+    const saved = saveActiveSession(
       {
-        unlockedLevelId: this.unlockedLevelId,
-        completedLevelIds: Array.from(this.completedLevelIds),
-        bestScores: this.bestScores,
-        bestTimes: this.bestTimes,
-        tutorialCompleted: true,
+        levelId: level.id,
+        score: this.score,
+        lives: this.lives,
+        stability: this.stability,
+        flowProgressSeconds: this.flowProgressSeconds,
+        stageTimerSeconds: this.stageTimerSeconds,
+        beatClockSeconds: this.beatClockSeconds,
+        comboStreak: this.comboStreak,
+        bestCombo: this.bestCombo,
+        successfulSwitches: this.successfulSwitches,
+        clutchTimings: this.clutchTimings,
+        nodeJunctions,
       },
-      LEVELS.length
+      LEVELS,
+      this.unlockedLevelId
     );
+    this.savedSession = saved;
+    return saved;
+  }
+
+  restoreSession(session, level) {
+    this.resetForLevel(level);
+    this.score = session.score;
+    this.lives = session.lives;
+    this.stability = session.stability;
+    this.flowProgressSeconds = session.flowProgressSeconds;
+    this.stageTimerSeconds = session.stageTimerSeconds;
+    this.beatClockSeconds = session.beatClockSeconds;
+    this.comboStreak = session.comboStreak;
+    this.bestCombo = session.bestCombo;
+    this.successfulSwitches = session.successfulSwitches;
+    this.clutchTimings = session.clutchTimings;
+    this._flushedRunStats = {
+      switches: session.successfulSwitches,
+      clutch: session.clutchTimings,
+      seconds: session.stageTimerSeconds,
+    };
+
+    const junctionMap = new Map(level.junctions.map((j) => [j.id, j]));
+    for (const node of level.nodes) {
+      const targetJ = junctionMap.get(session.nodeJunctions[node.id]);
+      if (!targetJ) continue;
+      node.junctionId = targetJ.id;
+      node.fromJunctionId = targetJ.id;
+      node.x = targetJ.x;
+      node.y = targetJ.y;
+      node.fromX = targetJ.x;
+      node.fromY = targetJ.y;
+      node.targetX = targetJ.x;
+      node.targetY = targetJ.y;
+      node.isMoving = false;
+      node.moveProgress = 1;
+    }
+  }
+
+  clearSessionCheckpoint() {
+    this.savedSession = null;
+    clearActiveSession();
   }
 
   resetSavedProgress() {
     const fresh = clearProgress();
     this.unlockedLevelId = fresh.unlockedLevelId;
-    this.selectedLevelId = 1;
+    this.selectedLevelId = fresh.selectedLevelId;
     this.completedLevelIds = new Set();
     this.bestScores = {};
     this.bestTimes = {};
+    this.stats = { ...fresh.stats };
     this.tutorialCompleted = Boolean(fresh.tutorialCompleted);
+    this.savedSession = null;
+    this._resetRunTrackers();
   }
 
   getSnapshot(level) {
@@ -220,6 +345,8 @@ export class GameStateManager {
       bestScores: this.bestScores,
       bestTimes: this.bestTimes,
       tutorialCompleted: this.tutorialCompleted,
+      stats: this.stats,
+      savedSession: this.savedSession,
       tutorialActive: this.tutorialActive,
       reducedMotion: this.reducedMotion,
       showHints: this.showHints,

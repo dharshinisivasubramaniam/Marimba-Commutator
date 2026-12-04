@@ -88,8 +88,14 @@ export class UIController {
         [MENU_VIEWS.HOWTO]: document.getElementById('menu-view-howto'),
       },
 
+      btnMenuResume: document.getElementById('btn-menu-resume'),
+      menuResumeStageLabel: document.getElementById('menu-resume-stage-label'),
       btnMenuPlay: document.getElementById('btn-menu-play'),
       menuPlayStageName: document.getElementById('menu-play-stage-name'),
+      statCareerScore: document.getElementById('stat-career-score'),
+      statCareerCombo: document.getElementById('stat-career-combo'),
+      statCareerSwitches: document.getElementById('stat-career-switches'),
+      statCareerClutch: document.getElementById('stat-career-clutch'),
       btnMenuLevels: document.getElementById('btn-menu-levels'),
       btnMenuTutorial: document.getElementById('btn-menu-tutorial'),
       btnMenuSettings: document.getElementById('btn-menu-settings'),
@@ -185,6 +191,7 @@ export class UIController {
     const opts = { signal: this._abortController.signal };
 
     // Main Menu navigation
+    this.els.btnMenuResume?.addEventListener('click', () => this.actions.onResumeSavedSession?.(), opts);
     this.els.btnMenuPlay.addEventListener('click', () => this.actions.onStartGame(), opts);
     this.els.btnMenuLevels.addEventListener('click', () => this.setMenuView(MENU_VIEWS.LEVELS), opts);
     this.els.btnMenuTutorial.addEventListener('click', () => this.actions.onStartTutorial?.(), opts);
@@ -524,6 +531,8 @@ export class UIController {
     if (state === GAME_STATES.MENU) {
       this._resetScoreAnimation(0);
       this._renderLevelCards(selectedLevelId, unlockedLevelId, completedLevelIds, bestScores);
+      this._syncCareerStats(snapshot.stats);
+      this._syncSavedSessionButton(snapshot.savedSession);
     } else if (state === GAME_STATES.PLAYING && score === 0) {
       this._resetScoreAnimation(0);
     } else if (state === GAME_STATES.PAUSED && level) {
@@ -750,6 +759,29 @@ export class UIController {
       }
     }
     this._lastCombo = comboStreak;
+  }
+
+  _syncCareerStats(stats) {
+    if (!stats || !this.els.statCareerScore) return;
+    this.els.statCareerScore.textContent = String(stats.totalScore || 0).padStart(4, '0');
+    this.els.statCareerCombo.textContent = `×${stats.bestCombo || 0}`;
+    this.els.statCareerSwitches.textContent = String(stats.totalSwitches || 0);
+    this.els.statCareerClutch.textContent = String(stats.totalClutchTimings || 0);
+  }
+
+  _syncSavedSessionButton(session) {
+    if (!this.els.btnMenuResume) return;
+    if (!session) {
+      this.els.btnMenuResume.hidden = true;
+      return;
+    }
+    const lvl = LEVELS.find((l) => l.id === session.levelId);
+    const targetFlow = lvl?.targetFlowSeconds || 10;
+    const syncPct = Math.min(99, Math.round((session.flowProgressSeconds / targetFlow) * 100));
+    this.els.menuResumeStageLabel.textContent = lvl
+      ? `Stage ${lvl.id}: ${lvl.name} · ${syncPct}%`
+      : `Stage ${session.levelId} · ${syncPct}%`;
+    this.els.btnMenuResume.hidden = false;
   }
 
   syncUserPrefs({ reducedMotion, showHints, rotorSpeedMultiplier, graphicsQuality } = {}) {

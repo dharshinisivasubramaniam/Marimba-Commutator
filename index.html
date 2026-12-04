@@ -133,6 +133,9 @@
             </div>
 
             <div class="menu-actions">
+              <button type="button" class="btn btn--secondary menu-actions__primary menu-actions__resume" id="btn-menu-resume" hidden>
+                Continue Saved Run — <span id="menu-resume-stage-label">Stage 1 · 0% Sync</span>
+              </button>
               <button type="button" class="btn btn--primary menu-actions__primary" id="btn-menu-play">
                 Play — <span id="menu-play-stage-name">Stage 1: Overture Hall</span>
               </button>
@@ -154,6 +157,13 @@
             </div>
 
             <div class="level-grid" id="level-grid" role="list"></div>
+
+            <div class="career-stats-strip" id="levels-career-stats" aria-label="Player statistics">
+              <span>Total Best <strong id="stat-career-score">0000</strong></span>
+              <span>Best Combo <strong id="stat-career-combo">×0</strong></span>
+              <span>Switches <strong id="stat-career-switches">0</strong></span>
+              <span>Clutch <strong id="stat-career-clutch">0</strong></span>
+            </div>
 
             <div class="level-preview-bar">
               <span class="level-preview-bar__text" id="level-preview-note">Stage 1 · Single dual-rail rotor</span>

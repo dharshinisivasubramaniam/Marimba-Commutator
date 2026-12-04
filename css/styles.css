@@ -612,6 +612,37 @@ button:focus-visible {
   font-size: var(--text-base);
 }
 
+.menu-actions__resume {
+  border-color: var(--border-cyan);
+  background: linear-gradient(135deg, rgba(76, 212, 200, 0.2), rgba(24, 34, 48, 0.94));
+  color: var(--accent-cyan-bright);
+  box-shadow: var(--shadow-glow-cyan);
+}
+
+.menu-actions__resume[hidden] {
+  display: none;
+}
+
+.career-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: 8px var(--space-3);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.career-stats-strip strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--accent-cyan);
+}
+
 /* Subview Header */
 .subview-head {
   display: flex;
@@ -1309,7 +1340,8 @@ button:focus-visible {
   }
 
   .level-grid,
-  .menu-actions {
+  .menu-actions,
+  .career-stats-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
