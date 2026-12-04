@@ -428,10 +428,10 @@ button:focus-visible {
 /* Guided Tutorial Banner */
 .tutorial-banner {
   position: absolute;
-  top: var(--space-3);
+  top: 50px;
   left: var(--space-3);
   z-index: calc(var(--z-toast) - 1);
-  max-width: 390px;
+  max-width: 360px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: rgba(15, 20, 30, 0.92);
@@ -1350,6 +1350,7 @@ button:focus-visible {
   }
 
   .tutorial-banner {
+    top: 46px;
     left: var(--space-2);
     right: var(--space-2);
     max-width: none;

@@ -614,6 +614,9 @@ export class UIController {
     connectedNodes = 0,
     totalNodes = 0,
     comboStreak = 0,
+    bestCombo = 0,
+    successfulSwitches = 0,
+    clutchTimings = 0,
     rotorRpm = 0,
     rotorSpeedMultiplier = 1.0,
     lives = 3,
@@ -684,8 +687,42 @@ export class UIController {
     } else if (circuitStatus === 'PARTIAL') {
       this.els.statusDampenerText.textContent = `Partial DC (${connectedNodes}/${totalNodes} Nodes)`;
     } else {
-      this.els.statusDampenerText.textContent = `DC Flowing (${connectedNodes}/${totalNodes} Nodes)`;
+      const obj = level.objective;
+      const missingHint =
+        stageSyncPercent >= 99 && obj
+          ? this._getRemainingObjectiveHint(obj, { successfulSwitches, bestCombo, clutchTimings })
+          : '';
+      this.els.statusDampenerText.textContent =
+        missingHint || `DC Flowing (${connectedNodes}/${totalNodes} Nodes)`;
     }
+  }
+
+  _getRemainingObjectiveHint(obj, { successfulSwitches = 0, bestCombo = 0, clutchTimings = 0 }) {
+    if (successfulSwitches < (obj.minSwitches || 0)) {
+      return `Flow Ready · Perform ${obj.minSwitches - successfulSwitches} Switch!`;
+    }
+    if (bestCombo < (obj.minBestCombo || 0)) {
+      return `Flow Ready · Reach ×${obj.minBestCombo} Combo!`;
+    }
+    if (clutchTimings < (obj.minClutchTimings || 0)) {
+      return `Flow Ready · Land ${obj.minClutchTimings} Clutch Timing!`;
+    }
+    return '';
+  }
+
+  handleEscapeKey() {
+    if (this.isConfirmOpen()) {
+      this.closeConfirm();
+      return true;
+    }
+    if (
+      this.els.app.dataset.gameState === GAME_STATES.MENU &&
+      this.menuView !== MENU_VIEWS.HOME
+    ) {
+      this.setMenuView(MENU_VIEWS.HOME);
+      return true;
+    }
+    return false;
   }
 
   _resetScoreAnimation(value = 0) {

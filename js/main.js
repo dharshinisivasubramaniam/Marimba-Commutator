@@ -69,13 +69,7 @@ function bootstrap() {
     canvas,
     toStageCoords: (x, y, rect) => renderer.toStageCoords(x, y, rect),
     isGameplayActive: () => engine.stateManager.state === GAME_STATES.PLAYING,
-    onEscapeOverride: () => {
-      if (ui.isConfirmOpen()) {
-        ui.closeConfirm();
-        return true;
-      }
-      return false;
-    },
+    onEscapeOverride: () => ui.handleEscapeKey(),
     onPauseToggle: () => engine.togglePause(),
     onRestart: () => engine.restartLevel(),
     onMuteToggle: () => {

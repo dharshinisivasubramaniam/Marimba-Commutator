@@ -267,7 +267,9 @@ export class GameEngine {
 
   restartLevel() {
     if (this.stateManager.state === GAME_STATES.MENU) return;
-    this.startLevel(this.stateManager.selectedLevelId);
+    this.startLevel(this.stateManager.selectedLevelId, {
+      tutorial: this.tutorial.isActive ? true : null,
+    });
   }
 
   nextLevel() {
@@ -537,7 +539,9 @@ export class GameEngine {
         this.onToast?.(`Off-Beat Clutch! +${outcome.bonusScore} pts (+Stability)`, false);
       } else {
         this.audio.playNodeSwitch(outcome.noteHz);
-        if (!outcome.rewardSuppressed && outcome.comboStreak >= 2) {
+        if (outcome.rewardSuppressed) {
+          this.onToast?.('Quick toggle — switch other nodes for combo bonus', false);
+        } else if (outcome.comboStreak >= 2) {
           this.onToast?.(`Combo ×${outcome.comboStreak}! +${outcome.bonusScore} pts`, false);
         }
       }

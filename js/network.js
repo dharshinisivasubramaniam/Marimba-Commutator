@@ -18,6 +18,9 @@ export const CIRCUIT_STATUS = Object.freeze({
  * Build fast lookup tables for a level runtime's H/V rail matrix and valid edges.
  */
 export function buildNetworkIndex(levelRuntime) {
+  if (levelRuntime._networkIndex) {
+    return levelRuntime._networkIndex;
+  }
   const hRails = new Map(levelRuntime.horizontalRails.map((r) => [r.id, r]));
   const vRails = new Map(levelRuntime.verticalRails.map((r) => [r.id, r]));
   const junctions = new Map();
@@ -39,7 +42,9 @@ export function buildNetworkIndex(levelRuntime) {
     adjacency.get(b).add(a);
   }
 
-  return { hRails, vRails, junctions, adjacency };
+  const index = { hRails, vRails, junctions, adjacency };
+  levelRuntime._networkIndex = index;
+  return index;
 }
 
 /**
@@ -47,23 +52,18 @@ export function buildNetworkIndex(levelRuntime) {
  * Flags any rail holding two or more identical charges as a short-circuit fault.
  */
 export function evaluateRailOccupancy(levelRuntime) {
-  const hMap = new Map();
-  const vMap = new Map();
+  const { hRails: hMap, vRails: vMap, junctions: junctionMap } = buildNetworkIndex(levelRuntime);
 
   for (const hr of levelRuntime.horizontalRails) {
-    hr.activeCharges = [];
+    hr.activeCharges.length = 0;
     hr.hasFault = false;
     hr.isEnergized = false;
-    hMap.set(hr.id, hr);
   }
   for (const vr of levelRuntime.verticalRails) {
-    vr.activeCharges = [];
+    vr.activeCharges.length = 0;
     vr.hasFault = false;
     vr.isEnergized = false;
-    vMap.set(vr.id, vr);
   }
-
-  const junctionMap = new Map(levelRuntime.junctions.map((j) => [j.id, j]));
 
   for (const node of levelRuntime.nodes) {
     const j = junctionMap.get(node.junctionId);
@@ -76,24 +76,28 @@ export function evaluateRailOccupancy(levelRuntime) {
   }
 
   const faults = [];
-  for (const rail of [...levelRuntime.horizontalRails, ...levelRuntime.verticalRails]) {
-    const seen = new Set();
-    for (const entry of rail.activeCharges) {
-      if (seen.has(entry.charge)) {
-        rail.hasFault = true;
-        faults.push({
-          railId: rail.id,
-          railLabel: rail.label,
-          charge: entry.charge,
-        });
-        break;
+  const checkRailList = (rails) => {
+    for (const rail of rails) {
+      const seen = new Set();
+      for (const entry of rail.activeCharges) {
+        if (seen.has(entry.charge)) {
+          rail.hasFault = true;
+          faults.push({
+            railId: rail.id,
+            railLabel: rail.label,
+            charge: entry.charge,
+          });
+          break;
+        }
+        seen.add(entry.charge);
       }
-      seen.add(entry.charge);
+      if (!rail.hasFault && rail.activeCharges.length > 0) {
+        rail.isEnergized = true;
+      }
     }
-    if (!rail.hasFault && rail.activeCharges.length > 0) {
-      rail.isEnergized = true;
-    }
-  }
+  };
+  checkRailList(levelRuntime.horizontalRails);
+  checkRailList(levelRuntime.verticalRails);
 
   return {
     hasFault: faults.length > 0,
@@ -136,9 +140,7 @@ function bfsDistances(startIds, adj) {
  * - Detects FLOWING, PARTIAL, OPEN (broken circuit), or SHORT circuit states.
  */
 export function solveCircuitFlow(levelRuntime, railFaultResult, isEdgeBlockedFn = null) {
-  const junctionMap = new Map(levelRuntime.junctions.map((j) => [j.id, j]));
-  const hMap = new Map(levelRuntime.horizontalRails.map((r) => [r.id, r]));
-  const vMap = new Map(levelRuntime.verticalRails.map((r) => [r.id, r]));
+  const { junctions: junctionMap, hRails: hMap, vRails: vMap } = buildNetworkIndex(levelRuntime);
 
   const conductiveAdj = new Map();
   for (const j of levelRuntime.junctions) {
@@ -319,7 +321,7 @@ export function validateNodeMove(levelRuntime, node, targetJunctionId, isBlocked
  */
 export function evaluateTargetIndicators(levelRuntime, selectedNode, obstacleCheckFn) {
   const indicators = [];
-  if (!selectedNode) {
+  if (!selectedNode || selectedNode.isMoving) {
     levelRuntime.targetIndicators = indicators;
     return indicators;
   }
