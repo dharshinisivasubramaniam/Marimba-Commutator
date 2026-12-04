@@ -770,15 +770,34 @@ export function createLevelRuntime(levelId) {
         .filter(Boolean)
         .map((j) => ({ id: j.id, x: j.x, y: j.y })),
     })),
-    dampeners: blueprint.dampeners.map((d) => ({
-      ...d,
-      currentX: (d.xMin + d.xMax) * 0.5,
-      phase: 'IDLE',
-      isTelegraphing: false,
-      isActive: false,
-      telegraphProgress: 0,
-      activeProgress: 0,
-      clampFlash: 0,
-    })),
+    dampeners: blueprint.dampeners.map((d) => {
+      let minRailY = Infinity;
+      let maxRailY = -Infinity;
+      for (const rId of d.railIds) {
+        const hr = hMap.get(rId);
+        if (hr) {
+          if (hr.y < minRailY) minRailY = hr.y;
+          if (hr.y > maxRailY) maxRailY = hr.y;
+        }
+      }
+      return {
+        ...d,
+        minY: minRailY < Infinity ? minRailY - 34 : 0,
+        maxY: maxRailY > -Infinity ? maxRailY + 34 : 0,
+        currentX: (d.xMin + d.xMax) * 0.5,
+        phase: 'IDLE',
+        isTelegraphing: false,
+        isActive: false,
+        telegraphProgress: 0,
+        activeProgress: 0,
+        clampFlash: 0,
+      };
+    }),
+    _railBounds: {
+      minX: Math.min(...blueprint.verticalRails.map((v) => v.x)) - 95,
+      maxX: Math.max(...blueprint.verticalRails.map((v) => v.x)) + 95,
+      minY: Math.min(...blueprint.horizontalRails.map((h) => h.y)) - 42,
+      maxY: Math.max(...blueprint.horizontalRails.map((h) => h.y)) + 42,
+    },
   };
 }

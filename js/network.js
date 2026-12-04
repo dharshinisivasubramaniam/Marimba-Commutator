@@ -328,16 +328,15 @@ export function evaluateTargetIndicators(levelRuntime, selectedNode, obstacleChe
 
   const index = buildNetworkIndex(levelRuntime);
   const neighbors = index.adjacency.get(selectedNode.junctionId) || new Set();
+  const currentJ = index.junctions.get(selectedNode.junctionId);
 
   for (const j of levelRuntime.junctions) {
     if (j.id === selectedNode.junctionId) continue;
     const isNeighbor = neighbors.has(j.id);
-    const blocked = obstacleCheckFn ? obstacleCheckFn(selectedNode, j) : false;
-    const check = validateNodeMove(levelRuntime, selectedNode, j.id, blocked);
-
-    const currentJ = index.junctions.get(selectedNode.junctionId);
     const sharesAxis = currentJ && (j.hId === currentJ.hId || j.vId === currentJ.vId);
     if (isNeighbor || sharesAxis) {
+      const blocked = isNeighbor && obstacleCheckFn ? obstacleCheckFn(selectedNode, j) : false;
+      const check = validateNodeMove(levelRuntime, selectedNode, j.id, blocked);
       indicators.push({
         junctionId: j.id,
         x: j.x,

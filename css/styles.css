@@ -1402,6 +1402,25 @@ button:focus-visible {
   }
 }
 
+@media (max-height: 620px) {
+  .hud {
+    padding: 4px var(--space-3);
+  }
+
+  .stage-wrap {
+    padding: var(--space-2);
+  }
+
+  .panel {
+    padding: var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .control-bar {
+    padding: 4px var(--space-3);
+  }
+}
+
 .is-reduced-motion *,
 .is-reduced-motion *::before,
 .is-reduced-motion *::after {

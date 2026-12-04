@@ -216,10 +216,11 @@ export class Renderer {
    * Draw full horizontal and vertical structural rail guides + polarity occupancy badges.
    */
   _drawBaseRails(ctx, level) {
-    const minX = Math.min(...level.verticalRails.map((v) => v.x)) - 95;
-    const maxX = Math.max(...level.verticalRails.map((v) => v.x)) + 95;
-    const minY = Math.min(...level.horizontalRails.map((h) => h.y)) - 42;
-    const maxY = Math.max(...level.horizontalRails.map((h) => h.y)) + 42;
+    const bounds = level._railBounds;
+    const minX = bounds ? bounds.minX : Math.min(...level.verticalRails.map((v) => v.x)) - 95;
+    const maxX = bounds ? bounds.maxX : Math.max(...level.verticalRails.map((v) => v.x)) + 95;
+    const minY = bounds ? bounds.minY : Math.min(...level.horizontalRails.map((h) => h.y)) - 42;
+    const maxY = bounds ? bounds.maxY : Math.max(...level.horizontalRails.map((h) => h.y)) + 42;
 
     // Horizontal rail guides (subtle insulated track underneath active segments)
     for (const hr of level.horizontalRails) {
@@ -400,14 +401,25 @@ export class Renderer {
   }
 
   _drawDampeners(ctx, level) {
-    const hLookup = new Map(level.horizontalRails.map((r) => [r.id, r]));
+    const hLookup = level._networkIndex?.hRails;
 
     for (const damp of level.dampeners) {
-      const ys = damp.railIds.map((id) => hLookup.get(id)?.y).filter((v) => v !== undefined);
-      if (ys.length === 0) continue;
-
-      const minY = Math.min(...ys) - 34;
-      const maxY = Math.max(...ys) + 34;
+      let minY = damp.minY;
+      let maxY = damp.maxY;
+      if (minY === undefined || maxY === undefined || maxY <= minY) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const id of damp.railIds) {
+          const hr = hLookup ? hLookup.get(id) : level.horizontalRails.find((r) => r.id === id);
+          if (hr) {
+            if (hr.y < lo) lo = hr.y;
+            if (hr.y > hi) hi = hr.y;
+          }
+        }
+        if (lo === Infinity) continue;
+        minY = lo - 34;
+        maxY = hi + 34;
+      }
       const height = maxY - minY;
       const x = damp.currentX - damp.width * 0.5;
       const isTele = Boolean(damp.isTelegraphing);

@@ -223,7 +223,7 @@ export function isEdgeCutByRotor(pointA, pointB, rotors) {
  * and detect active dampener overlaps with nodes.
  */
 export function updateDampenerCollisions(levelRuntime, beatClockSeconds) {
-  const junctionMap = new Map(levelRuntime.junctions.map((j) => [j.id, j]));
+  const junctionMap = levelRuntime._networkIndex?.junctions;
 
   for (const node of levelRuntime.nodes) {
     node.isDampened = false;
@@ -277,7 +277,9 @@ export function updateDampenerCollisions(levelRuntime, beatClockSeconds) {
     }
 
     for (const node of levelRuntime.nodes) {
-      const j = junctionMap.get(node.junctionId);
+      const j = junctionMap
+        ? junctionMap.get(node.junctionId)
+        : levelRuntime.junctions.find((jn) => jn.id === node.junctionId);
       if (!j) continue;
       if (!damp.railIds.includes(j.hId)) continue;
 
@@ -305,7 +307,9 @@ export function updateDampenerCollisions(levelRuntime, beatClockSeconds) {
  */
 export function findActiveDampenerAtNode(node, levelRuntime) {
   if (!node || !levelRuntime) return null;
-  const j = levelRuntime.junctions.find((jn) => jn.id === node.junctionId);
+  const j =
+    levelRuntime._networkIndex?.junctions.get(node.junctionId) ||
+    levelRuntime.junctions.find((jn) => jn.id === node.junctionId);
   if (!j) return null;
 
   for (const damp of levelRuntime.dampeners) {
@@ -340,26 +344,4 @@ export function isJunctionTelegraphing(junction, dampeners) {
     }
   }
   return false;
-}
-
-export function evaluateDcContinuity(levelRuntime, railFaultResult, connectionEval) {
-  const totalConnections = connectionEval?.totalEdges ?? levelRuntime.connections.length;
-  const energizedConnections = connectionEval?.energizedCount ?? 0;
-
-  if (railFaultResult.hasFault) {
-    return {
-      isFlowing: false,
-      energizedConnections,
-      totalConnections,
-      ratio: 0,
-    };
-  }
-
-  const ratio = totalConnections > 0 ? energizedConnections / totalConnections : 0;
-  return {
-    isFlowing: energizedConnections > 0,
-    energizedConnections,
-    totalConnections,
-    ratio,
-  };
 }
